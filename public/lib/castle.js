@@ -108,7 +108,11 @@ export async function buildCastle(scene, A, { onProgress } = {}) {
   const files = ['castle/tower_A', 'castle/tower_B', 'castle/castle', 'deco/crate_A_big', 'deco/crate_B_big', 'deco/barrel', 'deco/weaponrack',
     'deco/mountain_A_grass_trees', 'deco/mountain_B_grass_trees', 'deco/mountain_C_grass_trees', 'kn/flag-banner-long', 'kn/lantern', 'kn/metal-gate'];
   let done = 0;
-  await Promise.all(files.map(f => loader.loadAsync('assets/' + f + '.glb').then(g => { cache[f] = g.scene; }).catch(() => {}).finally(() => onProgress && onProgress(++done / files.length))));
+  // the artifact build ships the models as one script of base64 strings (hosts that can't serve .glb)
+  if (window.NBG_PROPS_JS && !window.NXP) await new Promise(r => { const sc = document.createElement('script'); sc.src = 'assets/props.js'; sc.onload = sc.onerror = r; document.head.appendChild(sc); });
+  const b64 = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
+  const load = f => window.NXP && window.NXP[f] ? loader.parseAsync(b64(window.NXP[f]), '') : loader.loadAsync('assets/' + f + '.glb');
+  await Promise.all(files.map(f => load(f).then(g => { cache[f] = g.scene; }).catch(() => {}).finally(() => onProgress && onProgress(++done / files.length))));
   const put = (f, x, y, z, s, ry = 0, tint) => {
     const src = cache[f]; if (!src) return null; const o = src.clone(true); o.position.set(x, y, z); o.scale.setScalar(s); o.rotation.y = ry;
     if (tint) o.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color = new THREE.Color(tint); } });

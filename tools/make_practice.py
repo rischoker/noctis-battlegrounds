@@ -109,6 +109,14 @@ open(P('public','practice.html'),'w').write(s)
 art=s.replace('<link rel="stylesheet" href="vendor/fonts.css">','<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Bebas+Neue&display=swap">')
 art=art.replace('{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}','{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}')
 assert 'jsdelivr' in art and 'googleapis' in art
+art=art.replace('<script src="shared/arena.js"></script>','<script>window.NBG_PROPS_JS=1</script>\n<script src="shared/arena.js"></script>')
+os.makedirs(P('artifact','assets'),exist_ok=True)
+import base64,glob,json
+props={}
+for f in sorted(glob.glob(P('public','assets','*','*.glb'))):
+    key=os.path.relpath(f,P('public','assets'))[:-4].replace(os.sep,'/')
+    props[key]=base64.b64encode(open(f,'rb').read()).decode()
+open(P('artifact','assets','props.js'),'w').write('// KayKit (Kay Lousberg, CC0) + Kenney (CC0) props as base64 GLB\nwindow.NXP='+json.dumps(props)+';\n')
 os.makedirs(P('artifact'),exist_ok=True)
 open(P('artifact','index.html'),'w').write(art)
 print('practice built')
