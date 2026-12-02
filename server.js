@@ -99,7 +99,7 @@ function endMatch(r) {
     acc: p.shots ? Math.round(p.hits / p.shots * 100) : 0, streak: p.bestStreak, multi: p.bestMulti }));
   const win = r.score.A > r.score.B ? 'A' : r.score.B > r.score.A ? 'B' : 'draw';
   const score = s => s.k * 100 + s.dmg - s.d * 40;
-  const mvp = stats.slice().sort((a, b) => score(b) - score(a))[0] || null;
+  const mvp = stats.filter(s => s.k > 0 || s.dmg > 0).sort((a, b) => score(b) - score(a))[0] || null;
   // play of the game: best multikill (ties → longest streak)
   let potg = null;
   for (const p of list) if (p.bestMulti >= 2 && (!potg || p.bestMulti > potg.multi || (p.bestMulti === potg.multi && p.bestStreak > potg.streak)))
