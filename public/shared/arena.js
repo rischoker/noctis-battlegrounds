@@ -52,11 +52,15 @@
   const KH = 4, KR = 4.4, KS = 6;
   wallX(-KS + 0.4, -KS, KS, [[-1.2, 1.2]], KH, 'wall', 0.8);
   wallX(KS - 0.4, -KS, KS, [[-1.2, 1.2]], KH, 'wall', 0.8);
-  wallZ(-KS + 0.4, -KS + 0.8, KS - 0.8, [[-1.2, 1.2]], KH, 'wall', 0.8);
-  wallZ(KS - 0.4, -KS + 0.8, KS - 0.8, [[-1.2, 1.2]], KH, 'wall', 0.8);
-  B(0, -5.6, 2 * KS, 0.8, KR, 'roof', KH);               // roof, open above the inner stairs
-  B(0, (-3.8 + KS) / 2, 2 * KS, KS + 3.8, KR, 'roof', KH);
-  stairsX(-3.9, 1, -4.5, 1.4, 15, KR / 15, 3.9 / 15);    // landing at the foot, by the west wall
+  // east/west walls are solid: no straight view from one base to the other through the keep
+  wallZ(-KS + 0.4, -KS + 0.8, KS - 0.8, [], KH, 'wall', 0.8);
+  wallZ(KS - 0.4, -KS + 0.8, KS - 0.8, [], KH, 'wall', 0.8);
+  // inner stairs run along the east and west walls (z from +4 up to the middle); the roof is open above them
+  for (let i = 0; i < 15; i++) both(-4.5, 4.1 - (i + 0.5) * (4.1 / 15), 1.4, 4.1 / 15, +(KR / 15 * (i + 1)).toFixed(3), 'stair');
+  B(0, 0, 2 * 3.8, 2 * KS, KR, 'roof', KH);                         // centre of the roof
+  both(-5.6, 0, 0.8, 2 * KS, KR, 'roof', KH);                         // over the side walls
+  both(-4.5, -3.1, 1.4, 5.8, KR, 'roof', KH);                        // beside the stair hole (north part)
+  both(-4.5, 5.05, 1.4, 1.9, KR, 'roof', KH);                        // and the strip by the south wall
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(sx * KS, sz * KS, 2.2, 2.2, 12, 'tower'); // keep towers
   for (const s of [-1, 1]) {
     B(0, s * (KS - 0.2), 2 * KS - 3, 0.4, KR + 1.25, 'parapet', KR);
@@ -113,7 +117,7 @@
     const wasGround = p.onGround !== false;
     p.vy -= G * dt; let ny = p.y + p.vy * dt;
     if (p.vy > 0) for (const b of BLOCKS) if (b.y0 >= p.y + BODY_H - 0.05 && b.y0 < ny + BODY_H && inRect(b, p.x, p.z, -0.1)) { ny = b.y0 - BODY_H; p.vy = 0; }
-    const g = groundAt(p.x, p.z, Math.max(p.y, ny));
+    const g = groundAt(p.x, p.z, Math.max(p.y, ny), 0.3); // generous footing so short, steep steps climb smoothly
     if (ny <= g || (wasGround && p.vy <= 0 && p.y - g < 0.5 && p.y - g >= 0)) { p.y = g; p.vy = 0; p.onGround = true; }
     else { p.y = ny; p.onGround = false; }
     return p;
@@ -140,15 +144,21 @@
     const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz) || 1;
     return ray3(ax, ay, az, dx / L, dy / L, dz / L, L) >= L - 0.05;
   }
-  const HB0 = { r: 0.42, bodyTop: 1.25, headY: 1.5, headR: 0.36 }, HB = HB0, HBC = { r: 0.46, bodyTop: 0.85, headY: 1.08, headR: 0.36 };
-  function hitWizard(ox, oy, oz, dx, dy, dz, maxT, px, py, pz, crouch) {
-    let best = null; const HB = crouch ? HBC : HB0;
-    { const cx = ox - px, cy = oy - (py + HB.headY), cz = oz - pz; const b = cx * dx + cy * dy + cz * dz, c = cx * cx + cy * cy + cz * cz - HB.headR * HB.headR;
-      const disc = b * b - c; if (disc >= 0) { const t = -b - Math.sqrt(disc); if (t >= 0 && t < maxT) best = { t, head: true }; } }
-    { const ex = ox - px, ez = oz - pz; const a = dx * dx + dz * dz, b = ex * dx + ez * dz, c = ex * ex + ez * ez - HB.r * HB.r;
-      if (a > 1e-9) { const disc = b * b - a * c; if (disc >= 0) { const t = (-b - Math.sqrt(disc)) / a; const y = oy + dy * t;
-        if (t >= 0 && t < maxT && y >= py && y <= py + HB.bodyTop && (!best || t < best.t)) best = { t, head: false }; } } }
+  // hitboxes (feet at y): body cylinder, and a "head" cylinder that covers the face and the hat
+  const HB0 = { r: 0.44, bodyTop: 1.22, headR: 0.42, headTop: 2.2 }, HB = HB0, HBC = { r: 0.48, bodyTop: 0.88, headR: 0.42, headTop: 1.86 };
+  function cyl(ox, oy, oz, dx, dy, dz, maxT, px, pz, r, y0, y1) { // entry distance into a vertical capped cylinder
+    let best = null; const ex = ox - px, ez = oz - pz; const a = dx * dx + dz * dz, b = ex * dx + ez * dz, c = ex * ex + ez * ez - r * r;
+    if (a > 1e-9) { const disc = b * b - a * c; if (disc >= 0) { const t = (-b - Math.sqrt(disc)) / a; const y = oy + dy * t; if (t >= 0 && t < maxT && y >= y0 && y <= y1) best = t; } }
+    for (const yc of [y1, y0]) if (Math.abs(dy) > 1e-6) { const t = (yc - oy) / dy; if (t >= 0 && t < maxT && (best === null || t < best)) { const x = ox + dx * t - px, z = oz + dz * t - pz; if (x * x + z * z <= r * r) best = t; } }
     return best;
+  }
+  function hitWizard(ox, oy, oz, dx, dy, dz, maxT, px, py, pz, crouch) {
+    const H = crouch ? HBC : HB0;
+    const tb = cyl(ox, oy, oz, dx, dy, dz, maxT, px, pz, H.r, py, py + H.bodyTop);
+    const th = cyl(ox, oy, oz, dx, dy, dz, maxT, px, pz, H.headR, py + H.bodyTop, py + H.headTop);
+    if (tb === null && th === null) return null;
+    if (th !== null && (tb === null || th <= tb)) return { t: th, head: true };
+    return { t: tb, head: false };
   }
   function rayT(x0, z0, x1, z1) { const L = Math.hypot(x1 - x0, z1 - z0) || 1; return Math.min(1, ray3(x0, 1.2, z0, (x1 - x0) / L, 0, (z1 - z0) / L, L) / L); }
 

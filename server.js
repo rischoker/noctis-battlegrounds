@@ -31,7 +31,7 @@ const io = new Server(server, { transports: ['polling', 'websocket'], pingInterv
 /* ---------------- rules ---------------- */
 const RULES = {
   speed: 6.2, crouchSpeed: 0.5, hp: 100,
-  bolt: { dmg: 24, head: 55, range: 70, cd: 0.33, maxLag: 0.3 }, // instant-travel spell (like a bullet)
+  bolt: { dmg: 24, head: 55, range: 70, cd: 0.33, maxLag: 0.45 }, // instant-travel spell (like a bullet)
   blink: { dist: 5.5, cd: 5 },
   respawn: 4, protect: 1.6, multiGap: 10,
   matchSec: 240, killGoal: 25,

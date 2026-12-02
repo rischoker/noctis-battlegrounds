@@ -219,8 +219,11 @@ function ensureEnt(info){let e=ENT.get(info.n);
   const g=new THREE.Group();const w=makeWizard(info.skin);w.root.scale.setScalar(1.15);g.add(w.root);
   const ring=new THREE.Mesh(new THREE.RingGeometry(.48,.62,24),new THREE.MeshBasicMaterial({color:TEAM[info.team].color,transparent:true,opacity:.85,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.03;g.add(ring);
   const tag=info.n===S.n?null:nameTag(info.name,info.team);if(tag){tag.position.y=2.05;g.add(tag);}
+  // hitbox preview (press H): body and head+hat cylinders, exactly what the server tests
+  const hb=new THREE.Group();hb.visible=false;const cylM=(c)=>new THREE.MeshBasicMaterial({color:c,wireframe:true,transparent:true,opacity:.55,depthTest:false});
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0x2ee6d6)),head=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0xffcf6b));body.renderOrder=head.renderOrder=20;hb.add(body,head);g.add(hb);
   g.visible=false;scene.add(g);
-  e={n:info.n,g,w,tag,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
+  e={n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
 function syncRoster(list){S.roster=list;const ids=new Set(list.map(p=>p.n));for(const [n,e] of ENT)if(!ids.has(n)){scene.remove(e.g);ENT.delete(n);}for(const p of list)ensureEnt(p);
   const me=list.find(p=>p.n===S.n);if(me){S.me=me;if(me.team!==S.team||me.skin!==S.skin){S.team=me.team;S.skin=me.skin;setLobbyWizard(S.skin,S.team);}updateLobbyUI();}}
 const nameOf=n=>(S.roster.find(p=>p.n===n)||{}).name||'?';const teamOf=n=>(S.roster.find(p=>p.n===n)||{}).team||'A';
@@ -324,7 +327,7 @@ ctrl.addEventListener('touchmove',e=>{for(const t of e.changedTouches){
 const tend=e=>{for(const t of e.changedTouches){if(t.identifier===IN.stickId){IN.stickId=null;IN.mx=IN.mz=0;stick.style.display='none';}if(t.identifier===IN.lookId)IN.lookId=null;if(t.identifier===IN.fireId){IN.fireId=null;IN.fire=false;}}};
 ctrl.addEventListener('touchend',tend);ctrl.addEventListener('touchcancel',tend);
 // desktop testing: WASD + mouse (click to lock pointer), left click casts, Space jumps
-addEventListener('keydown',e=>{IN.keys[e.code]=true;if(e.code==='Space'&&S.phase==='match'){e.preventDefault();doJump();}});addEventListener('keyup',e=>IN.keys[e.code]=false);
+addEventListener('keydown',e=>{IN.keys[e.code]=true;if(e.code==='KeyH')S.showHB=!S.showHB;if(e.code==='Space'&&S.phase==='match'){e.preventDefault();doJump();}});addEventListener('keyup',e=>IN.keys[e.code]=false);
 ctrl.addEventListener('mousedown',e=>{if(e.button===0){if(document.pointerLockElement!==ctrl){ctrl.requestPointerLock&&ctrl.requestPointerLock();}IN.fire=true;tryCast();}});
 addEventListener('mouseup',()=>{if(IN.fireId===null)IN.fire=false;});
 addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl)look(e.movementX,e.movementY,true);});
@@ -348,7 +351,7 @@ function tryCast(){if(!S.alive||S.phase!=='match'||!S.live)return;const t=perfor
   const spr=curSpread();if(spr>0){const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*spr;const up=Math.abs(_d.y)>.95?V(1,0,0):V(0,1,0);const u=V().crossVectors(_d,up).normalize(),w=V().crossVectors(u,_d);_d.addScaledVector(u,Math.cos(a)*r).addScaledVector(w,Math.sin(a)*r).normalize();}
   S.bloom=Math.min(1,(S.bloom||0)+.4);S.lastShot=t;S.kick=Math.min(.14,(S.kick||0)+.022+.02*S.bloom);S.yawT=(S.yawT??S.yaw)+(Math.random()-.5)*.012*S.bloom;
   P=_o.clone().addScaledVector(_d,dist);
-  socket.emit('shoot',{x:+P.x.toFixed(2),y:+P.y.toFixed(2),z:+P.z.toFixed(2),lag:Math.round(120+(S.rtt||60)/2)});
+  socket.emit('shoot',{x:+P.x.toFixed(2),y:+P.y.toFixed(2),z:+P.z.toFixed(2),lag:Math.round(120+(S.rtt||60))});
   // show my spell at once (the server confirms the hit)
   const r=traceLocal(_o,_d,(S.rules&&S.rules.bolt.range)||70,S.n);_p.copy(_o).addScaledVector(_d,r.t);
   const me=ENT.get(S.n);const from=me&&me.g.visible?me.w.handWorld():_o.clone();beam(from,_p.clone(),SPELLCOL[S.skin]);
@@ -389,6 +392,8 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
     e.g.visible=(e.alive||e.w._deadT>0)&&(e.n===S.n||!S.alive||Math.hypot(e.x-camera.position.x,e.z-camera.position.z)>2.6);const moved=Math.hypot(e.x-e.g.position.x,e.z-e.g.position.z);e.g.position.set(e.x,e.y||0,e.z);
     let d=e.ry-e.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));e.g.rotation.y+=d*Math.min(1,dt*12);
     e.w.crouch(e.n===S.n?S.crouch:e.crouch);
+    e.hb.visible=!!S.showHB;if(S.showHB){const H=(e.n===S.n?S.crouch:e.crouch)?{r:.48,bodyTop:.88,headR:.42,headTop:1.86}:{r:.44,bodyTop:1.22,headR:.42,headTop:2.2};
+      e.hbBody.scale.set(H.r,H.bodyTop,H.r);e.hbBody.position.y=H.bodyTop/2;e.hbHead.scale.set(H.headR,H.headTop-H.bodyTop,H.headR);e.hbHead.position.y=(H.bodyTop+H.headTop)/2;}
     e.w.stride(moved<1.5&&e.alive?moved:0,dt,e.n===S.n?!S.pos.onGround:!!(e.air));
     e.w.update(dt);if(e.tag){e.tag.userData.draw(e.hp);e.tag.visible=e.alive;}
     if(!e.alive)e.w._deadT=(e.w._deadT??2.8)-dt;else e.w._deadT=2.8;}
