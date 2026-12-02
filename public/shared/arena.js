@@ -1,0 +1,74 @@
+// Arena layout + collision, shared by the server (Node) and the phones (browser).
+// Units ≈ meters. Ground is y=0. Team A spawns on the west (x<0), team B on the east.
+(function (root) {
+  const W = 34, D = 22; // half sizes: x in [-W, W], z in [-D, D]
+  // Cover blocks for team A's half; team B's half is the same layout rotated 180°.
+  const HALF = [
+    { x: -26, z: -8, w: 1.2, d: 5, h: 2.6, k: 'wall' },    // spawn shields (spawn lane stays open)
+    { x: -22, z: -12, w: 5, d: 1.2, h: 1.6, k: 'low' },
+    { x: -22, z: 12, w: 5, d: 1.2, h: 1.6, k: 'low' },
+    { x: -16, z: -4, w: 1.2, d: 7, h: 2.8, k: 'wall' },
+    { x: -15, z: 8, w: 2.2, d: 2.2, h: 1.4, k: 'crate' },
+    { x: -11, z: -16, w: 7, d: 1.2, h: 3.2, k: 'wall' },
+    { x: -10, z: 3, w: 2, d: 2, h: 1.4, k: 'crate' },
+    { x: -8, z: 14, w: 1.2, d: 6, h: 2.8, k: 'wall' },
+    { x: -6, z: -7, w: 2.4, d: 2.4, h: 1.5, k: 'crate' },
+    { x: -3, z: -15, w: 1.2, d: 5, h: 3, k: 'wall' },
+  ];
+  const BLOCKS = [{ x: 0, z: 0, w: 3.4, d: 3.4, h: 2.4, k: 'core' }];
+  for (const b of HALF) { BLOCKS.push(b); BLOCKS.push({ ...b, x: -b.x, z: -b.z }); }
+  // outer walls
+  const T = 1.5, H = 4.5;
+  BLOCKS.push({ x: 0, z: -D - T / 2, w: 2 * W + 2 * T, d: T, h: H, k: 'outer' });
+  BLOCKS.push({ x: 0, z: D + T / 2, w: 2 * W + 2 * T, d: T, h: H, k: 'outer' });
+  BLOCKS.push({ x: -W - T / 2, z: 0, w: T, d: 2 * D, h: H, k: 'outer' });
+  BLOCKS.push({ x: W + T / 2, z: 0, w: T, d: 2 * D, h: H, k: 'outer' });
+
+  const SPAWNS = {
+    A: [[-31, -6], [-31, 0], [-31, 6], [-30, -3], [-30, 3], [-31, -10], [-31, 10], [-29, 0]],
+    B: [[31, 6], [31, 0], [31, -6], [30, 3], [30, -3], [31, 10], [31, -10], [29, 0]],
+  };
+  const R = 0.45; // wizard radius
+
+  // push a circle out of every block (2D, XZ plane)
+  function collide(p, r = R) {
+    for (let it = 0; it < 2; it++) {
+      for (const b of BLOCKS) {
+        const hw = b.w / 2, hd = b.d / 2;
+        const cx = Math.max(b.x - hw, Math.min(p.x, b.x + hw));
+        const cz = Math.max(b.z - hd, Math.min(p.z, b.z + hd));
+        let dx = p.x - cx, dz = p.z - cz; const d2 = dx * dx + dz * dz;
+        if (d2 >= r * r) continue;
+        if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (r - d) / d; p.x += dx * k; p.z += dz * k; }
+        else { // centre inside the box: push out along the shallowest side
+          const ox = hw + r - Math.abs(p.x - b.x), oz = hd + r - Math.abs(p.z - b.z);
+          if (ox < oz) p.x += Math.sign(p.x - b.x || 1) * ox; else p.z += Math.sign(p.z - b.z || 1) * oz;
+        }
+      }
+    }
+    p.x = Math.max(-W + r, Math.min(W - r, p.x));
+    p.z = Math.max(-D + r, Math.min(D - r, p.z));
+    return p;
+  }
+  // is the point inside any block (with margin)?
+  function solidAt(x, z, m = 0) {
+    for (const b of BLOCKS) if (Math.abs(x - b.x) <= b.w / 2 + m && Math.abs(z - b.z) <= b.d / 2 + m) return b;
+    return null;
+  }
+  // segment vs blocks: returns t in [0,1] of the first hit, or 1
+  function rayT(x0, z0, x1, z1, m = 0) {
+    let best = 1; const dx = x1 - x0, dz = z1 - z0;
+    for (const b of BLOCKS) {
+      const minx = b.x - b.w / 2 - m, maxx = b.x + b.w / 2 + m, minz = b.z - b.d / 2 - m, maxz = b.z + b.d / 2 + m;
+      let t0 = 0, t1 = best;
+      if (Math.abs(dx) < 1e-9) { if (x0 < minx || x0 > maxx) continue; }
+      else { let a = (minx - x0) / dx, c = (maxx - x0) / dx; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
+      if (Math.abs(dz) < 1e-9) { if (z0 < minz || z0 > maxz) continue; }
+      else { let a = (minz - z0) / dz, c = (maxz - z0) / dz; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) continue; }
+      if (t0 < best) best = t0;
+    }
+    return best;
+  }
+  const API = { W, D, BLOCKS, SPAWNS, R, collide, solidAt, rayT, ZONE: { x: 0, z: 0, r: 6 } };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.ARENA = API;
+})(typeof self !== 'undefined' ? self : this);

@@ -1,0 +1,10 @@
+{
+  "name": "noctis-battlegrounds",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Noctis Battlegrounds: third-person wizard arena shooter. Phones render the game, the projector shows Noctis, the map and the scoreboard.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "compression": "^1.7.4", "express": "^4.21.2", "socket.io": "^4.8.1" }
+}
