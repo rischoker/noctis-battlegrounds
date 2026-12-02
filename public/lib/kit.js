@@ -254,22 +254,22 @@ function makeWizard(skin){
   to('Idle_Loop',0);mixer.update(Math.random()*2);
   let glowK=0,glowT=0,cheerT=0;
   // procedural layers for the arena: run cycle synced to distance, jump tuck, staff swing, clean fall on death
-  let walkW=0,walkTarget=0,phase=0,airK=0,air=false,castT=-1,castDir=1,dieT=-1,landT=0;
+  let walkW=0,walkTarget=0,phase=0,airK=0,air=false,crouchK=0,crouchOn=false,castT=-1,castDir=1,dieT=-1,landT=0;
   const qL=new THREE.Quaternion(),UP=V(0,1,0),LAT=V(),FWD=V();
   const OVB=['thigh_l','thigh_r','calf_l','calf_r','upperarm_l','upperarm_r','lowerarm_r','spine_02','spine_03','Head'].map(n=>[bones[n],RIG.bindPose[list.indexOf(bones[n])].q]);
   function rotW(b,axis,a){if(!a)return;b.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(b.quaternion);qr.setFromAxisAngle(axis,a);qa.premultiply(qr);b.quaternion.copy(qp.invert().multiply(qa));b.updateMatrixWorld(true);}
   const e3=t=>{t=clamp(t,0,1);return 1-Math.pow(1-t,3);};
   function overlays(dt){
     rootG.getWorldQuaternion(qL);LAT.set(1,0,0).applyQuaternion(qL);FWD.set(0,0,1).applyQuaternion(qL);UP.set(0,1,0).applyQuaternion(qL);
-    walkW+=(walkTarget-walkW)*Math.min(1,dt*10);airK+=((air?1:0)-airK)*Math.min(1,dt*14);
+    walkW+=(walkTarget-walkW)*Math.min(1,dt*10);crouchK+=((crouchOn?1:0)-crouchK)*Math.min(1,dt*12);const ck=crouchK*(1-airK);airK+=((air?1:0)-airK)*Math.min(1,dt*14);
     const sw=Math.sin(phase),w=walkW*(1-airK);
     // legs: stride + knee bend; in the air: tucked
-    rotW(bones.thigh_l,LAT,-sw*1.0*w-.75*airK);rotW(bones.thigh_r,LAT,sw*1.0*w-.55*airK);
-    rotW(bones.calf_l,LAT,Math.max(0,sw)*1.0*w+1.1*airK);rotW(bones.calf_r,LAT,Math.max(0,-sw)*1.0*w+.9*airK);
+    rotW(bones.thigh_l,LAT,-sw*1.0*w*(1-ck*.5)-.75*airK-1.05*ck);rotW(bones.thigh_r,LAT,sw*1.0*w*(1-ck*.5)-.55*airK-.85*ck);
+    rotW(bones.calf_l,LAT,Math.max(0,sw)*1.0*w+1.1*airK+1.5*ck);rotW(bones.calf_r,LAT,Math.max(0,-sw)*1.0*w+.9*airK+1.5*ck);
     rotW(bones.upperarm_l,LAT,sw*.55*w-.5*airK);
     // body: bob, forward lean, landing squash
     landT=Math.max(0,landT-dt*5);
-    mesh.position.y=Math.abs(Math.cos(phase))*.07*w;mesh.rotation.x=.14*w+.1*airK;mesh.scale.set(1+landT*.12,1-landT*.15,1+landT*.12);
+    mesh.position.y=Math.abs(Math.cos(phase))*.07*w*(1-ck)-.3*ck;mesh.rotation.x=.14*w+.1*airK+.18*ck;mesh.scale.set(1+landT*.12,1-landT*.15,1+landT*.12);
     // staff swing (Hogwarts-style slash, alternating left→right / right→left)
     let twist=0,raise=0,point=0;
     if(castT>=0){castT+=dt;const T=castT/.42;
@@ -290,6 +290,7 @@ function makeWizard(skin){
       qr.setFromAxisAngle(fw,.32*sg);qa.premultiply(qr);b.quaternion.copy(qp.invert().multiply(qa));}}
   return {root:rootG,skin,
     stride(dist,dt,inAir=false){phase+=dist/.95*Math.PI;walkTarget=dist/Math.max(dt,1e-3)>.6?1:0;if(air&&!inAir)landT=1;air=inAir;},
+    crouch(on){crouchOn=!!on;},
     play(nm){if(dead&&nm!=='revive')return;
       if(nm==='walk'||nm==='run'){walkTarget=1;return;}
       if(nm==='stop'){walkTarget=0;return;}

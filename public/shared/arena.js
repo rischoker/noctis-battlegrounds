@@ -5,19 +5,21 @@
 (function (root) {
   const W = 36, D = 24;                 // half sizes: x in [-W, W], z in [-D, D]
   const R = 0.45, BODY_H = 1.7, STEP = 0.45, G = 22;
-  const BLOCKS = [], DOORS = [];
+  const BLOCKS = [], DOORS = []; let DOOR_H = 4.2;
   // box from y0 to y1; kinds: outer, wall, low, pillar, crate, plat (walkable slab), stair, parapet, roof
   const B = (x, z, w, d, y1, k, y0 = 0) => { const b = { x, z, w, d, y0, y1, h: y1, k }; BLOCKS.push(b); return b; };
   const both = (x, z, w, d, y1, k, y0 = 0) => { B(x, z, w, d, y1, k, y0); if (Math.abs(x) > 1e-6) B(-x, z, w, d, y1, k, y0); };
   // wall along x (constant z) from x0 to x1 with door gaps [[a,b],...]
   function wallX(z, x0, x1, gaps, y1, k = 'wall', t = 1, y0 = 0) {
     let cur = x0;
-    for (const [a, b] of gaps.slice().sort((p, q) => p[0] - q[0])) { if (a > cur) B((cur + a) / 2, z, a - cur, t, y1, k, y0); cur = Math.max(cur, b); if (!y0) DOORS.push([(a + b) / 2, z, 'x']); }
+    for (const [a, b] of gaps.slice().sort((p, q) => p[0] - q[0])) { if (a > cur) B((cur + a) / 2, z, a - cur, t, y1, k, y0); cur = Math.max(cur, b); if (!y0) DOORS.push([(a + b) / 2, z, 'x']);
+      if (!y0 && y1 > DOOR_H + 0.5) B((a + b) / 2, z, b - a, t, y1, k, DOOR_H); }
     if (x1 > cur) B((cur + x1) / 2, z, x1 - cur, t, y1, k, y0);
   }
   function wallZ(x, z0, z1, gaps, y1, k = 'wall', t = 1, y0 = 0) {
     let cur = z0;
-    for (const [a, b] of gaps.slice().sort((p, q) => p[0] - q[0])) { if (a > cur) B(x, (cur + a) / 2, t, a - cur, y1, k, y0); cur = Math.max(cur, b); if (!y0) DOORS.push([x, (a + b) / 2, 'z']); }
+    for (const [a, b] of gaps.slice().sort((p, q) => p[0] - q[0])) { if (a > cur) B(x, (cur + a) / 2, t, a - cur, y1, k, y0); cur = Math.max(cur, b); if (!y0) DOORS.push([x, (a + b) / 2, 'z']);
+      if (!y0 && y1 > DOOR_H + 0.5) B(x, (a + b) / 2, t, b - a, y1, k, DOOR_H); }
     if (z1 > cur) B(x, (cur + z1) / 2, t, z1 - cur, y1, k, y0);
   }
   // solid stairs along x, mirrored to the other team's side
@@ -26,50 +28,52 @@
   }
 
   /* ---------- outer castle walls ---------- */
-  const T = 1.5, OH = 5.5;
+  const T = 2, OH = 12;
   B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');
   B(-W - T / 2, 0, T, 2 * D, OH, 'outer'); B(W + T / 2, 0, T, 2 * D, OH, 'outer');
 
   /* ---------- spawn gates: each base opens to the three lanes ---------- */
-  for (const s of [-1, 1]) wallZ(s * 27, -D, D, [[-20, -14], [-3, 3], [14, 20]], 4);
+  for (const s of [-1, 1]) wallZ(s * 27, -D, D, [[-20, -14], [-3, 3], [14, 20]], 9, 'wall', 1.4);
   both(-31.5, -9, 1.6, 1.6, 1.4, 'crate'); both(-31.5, 9, 1.6, 1.6, 1.4, 'crate');
 
   /* ---------- north: the long courtyard with a balcony (Halo-style high ground) ---------- */
   B(0, -22.5, 40, 3, 3.0, 'plat', 2.6);                 // you can walk underneath it
   stairsX(-25, 1, -22.5, 3, 10, 0.3, 0.5);              // west stairs (+ mirrored east)
-  wallX(-20.8, -20, 20, [[-1.2, 1.2]], 3.9, 'parapet', 0.4, 3.0);
+  wallX(-20.8, -20, 20, [[-1.2, 1.2]], 4.25, 'parapet', 0.4, 3.0);  // chest-high: crouch to hide
   both(-14, -22.5, 1, 1, 2.6, 'pillar'); both(-5, -22.5, 1, 1, 2.6, 'pillar');
   both(-20.5, -15.5, 0.8, 4, 1.2, 'low');
   both(-14, -17.5, 1.6, 1.6, 1.5, 'crate');
   both(-8, -14, 5, 0.8, 1.15, 'low');
   both(-6, -18.6, 1.4, 1.4, 1.4, 'crate');
-  B(0, -16.5, 2.2, 2.2, 2.8, 'pillar');                 // obelisk
-  wallX(-11, -27, 27, [[-22, -18], [-8, -4], [4, 8], [18, 22]], 4);
+  B(0, -16.5, 2.2, 2.2, 5, 'pillar');                   // obelisk
+  wallX(-11, -27, 27, [[-22, -18], [-8, -4], [4, 8], [18, 22]], 7.5);
 
   /* ---------- mid: the two-floor keep (King of the Hill on its roof) ---------- */
-  const KH = 3.2, KR = 3.6, KS = 6;
+  const KH = 4, KR = 4.4, KS = 6;
   wallX(-KS + 0.4, -KS, KS, [[-1.2, 1.2]], KH, 'wall', 0.8);
   wallX(KS - 0.4, -KS, KS, [[-1.2, 1.2]], KH, 'wall', 0.8);
   wallZ(-KS + 0.4, -KS + 0.8, KS - 0.8, [[-1.2, 1.2]], KH, 'wall', 0.8);
   wallZ(KS - 0.4, -KS + 0.8, KS - 0.8, [[-1.2, 1.2]], KH, 'wall', 0.8);
   B(0, -5.6, 2 * KS, 0.8, KR, 'roof', KH);               // roof, open above the inner stairs
   B(0, (-3.8 + KS) / 2, 2 * KS, KS + 3.8, KR, 'roof', KH);
-  stairsX(-3.9, 1, -4.5, 1.4, 12, 0.3, 3.9 / 12);        // landing at the foot, by the west wall
+  stairsX(-3.9, 1, -4.5, 1.4, 15, KR / 15, 3.9 / 15);    // landing at the foot, by the west wall
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(sx * KS, sz * KS, 2.2, 2.2, 12, 'tower'); // keep towers
   for (const s of [-1, 1]) {
-    B(0, s * (KS - 0.2), 2 * KS - 3, 0.4, KR + 0.9, 'parapet', KR);
-    B(s * (KS - 0.2), 0, 0.4, 2 * KS - 3, KR + 0.9, 'parapet', KR);
+    B(0, s * (KS - 0.2), 2 * KS - 3, 0.4, KR + 1.25, 'parapet', KR);
+    B(s * (KS - 0.2), 0, 0.4, 2 * KS - 3, KR + 1.25, 'parapet', KR);
   }
-  both(-20, -6, 1.4, 1.4, 3.5, 'pillar'); both(-20, 6, 1.4, 1.4, 3.5, 'pillar');
+  both(-20, -6, 1.4, 1.4, 6.5, 'pillar'); both(-20, 6, 1.4, 1.4, 6.5, 'pillar');
   both(-14, 0, 0.8, 5, 1.2, 'low');
   both(-10, -8, 1.4, 1.4, 1.4, 'crate'); both(-10.5, 8.2, 1.4, 1.4, 1.4, 'crate');
-  wallX(11, -27, 27, [[-14, -10], [-2, 2], [10, 14]], 4);
+  wallX(11, -27, 27, [[-14, -10], [-2, 2], [10, 14]], 7.5);
 
   /* ---------- south: galleries (tight corridors, doors, blind corners) ---------- */
-  wallX(17.5, -27, 27, [[-22, -20], [-8, -6], [6, 8], [20, 22]], 3.5);
-  for (const s of [-1, 1]) { wallZ(s * 16, 11.5, 17, [[13, 15.5]], 3.5); wallZ(s * 12, 18, 24, [[20, 22.5]], 3.5); }
+  DOOR_H = 3.4;
+  wallX(17.5, -27, 27, [[-22, -20], [-8, -6], [6, 8], [20, 22]], 6);
+  for (const s of [-1, 1]) { wallZ(s * 16, 11.5, 17, [[13, 15.5]], 6); wallZ(s * 12, 18, 24, [[20, 22.5]], 6); }
   both(-21, 14.5, 1.4, 1.4, 1.4, 'crate'); both(-4, 14, 1.4, 1.4, 1.4, 'crate');
   both(-17, 21, 2.2, 0.8, 1.15, 'low'); both(-3.5, 21.5, 1.4, 1.4, 1.4, 'crate');
-  B(0, 20.8, 1.2, 1.2, 3.5, 'pillar');
+  B(0, 20.8, 1.2, 1.2, 6, 'pillar');
 
   const SPAWNS = {
     A: [[-29.5, -4], [-29.5, 0], [-29.5, 4], [-31, -2], [-31, 2], [-29.5, -14], [-29.5, 14], [-31, 6]],
@@ -136,9 +140,9 @@
     const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz) || 1;
     return ray3(ax, ay, az, dx / L, dy / L, dz / L, L) >= L - 0.05;
   }
-  const HB = { r: 0.42, bodyTop: 1.25, headY: 1.5, headR: 0.36 };
-  function hitWizard(ox, oy, oz, dx, dy, dz, maxT, px, py, pz) {
-    let best = null;
+  const HB0 = { r: 0.42, bodyTop: 1.25, headY: 1.5, headR: 0.36 }, HB = HB0, HBC = { r: 0.46, bodyTop: 0.85, headY: 1.08, headR: 0.36 };
+  function hitWizard(ox, oy, oz, dx, dy, dz, maxT, px, py, pz, crouch) {
+    let best = null; const HB = crouch ? HBC : HB0;
     { const cx = ox - px, cy = oy - (py + HB.headY), cz = oz - pz; const b = cx * dx + cy * dy + cz * dz, c = cx * cx + cy * cy + cz * cz - HB.headR * HB.headR;
       const disc = b * b - c; if (disc >= 0) { const t = -b - Math.sqrt(disc); if (t >= 0 && t < maxT) best = { t, head: true }; } }
     { const ex = ox - px, ez = oz - pz; const a = dx * dx + dz * dz, b = ex * dx + ez * dz, c = ex * ex + ez * ez - HB.r * HB.r;
@@ -169,7 +173,7 @@
     }
     const n0 = nodes.length; for (const b of BLOCKS) if (b.k === 'stair') {
       add(b.x, b.z, b.y1);
-      if (b.y1 <= 0.31) for (const [ox, oz] of [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8], [0, 1.6], [0, -1.6]]) add(b.x + ox, b.z + oz, 0); // the foot of each flight
+      if (b.y1 <= 0.31) for (const ox of [-1.6, -0.8, 0, 0.8, 1.6]) for (const oz of [-2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4]) if (ox || oz) add(b.x + ox, b.z + oz, 0); // around the foot of each flight
     }
     // doorways: a point in the gap and one on each side
     for (const [x, z, ax] of DOORS) for (const o of [0, -1.2, 1.2]) add(ax === 'x' ? x : x + o, ax === 'x' ? z + o : z, 0);

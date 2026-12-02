@@ -30,7 +30,7 @@ const io = new Server(server, { transports: ['polling', 'websocket'], pingInterv
 
 /* ---------------- rules ---------------- */
 const RULES = {
-  speed: 6.2, hp: 100,
+  speed: 6.2, crouchSpeed: 0.5, hp: 100,
   bolt: { dmg: 24, head: 55, range: 70, cd: 0.33, maxLag: 0.3 }, // instant-travel spell (like a bullet)
   blink: { dist: 5.5, cd: 5 },
   respawn: 4, protect: 1.6, multiGap: 10,
@@ -77,7 +77,7 @@ function spawn(r, p) {
     m += Math.random() * 3; if (m > bestD) { bestD = m; best = s; }
   }
   p.x = best[0]; p.z = best[1]; p.ry = p.team === 'A' ? Math.PI / 2 : -Math.PI / 2;
-  p.hp = RULES.hp; p.y = A.groundAt(p.x, p.z, 0); p.vy = 0; p.onGround = true; p.air = false; p.alive = true; if (p.ai) p.ai.path = []; p.protT = RULES.protect; p.lastIn = now(); p.burstT = 0.5;
+  p.hp = RULES.hp; p.y = A.groundAt(p.x, p.z, 0); p.vy = 0; p.onGround = true; p.air = false; p.crouch = false; p.alive = true; if (p.ai) p.ai.path = []; p.protT = RULES.protect; p.lastIn = now(); p.burstT = 0.5;
   toPlayer(p, 'spawn', { x: p.x, z: p.z, y: p.y, ry: p.ry, hp: p.hp });
 }
 
@@ -91,7 +91,7 @@ function startMatch(r) {
   toRoom(r, 'phase', { phase: 'countdown', in: 4, rules: publicRules() });
   pushRoster(r);
 }
-const publicRules = () => ({ speed: RULES.speed, hp: RULES.hp, bolt: RULES.bolt, blink: RULES.blink, respawn: RULES.respawn, matchSec: RULES.matchSec, killGoal: RULES.killGoal });
+const publicRules = () => ({ speed: RULES.speed, crouchSpeed: RULES.crouchSpeed, hp: RULES.hp, bolt: RULES.bolt, blink: RULES.blink, respawn: RULES.respawn, matchSec: RULES.matchSec, killGoal: RULES.killGoal });
 
 function endMatch(r) {
   r.phase = 'end';
@@ -116,16 +116,16 @@ function posAt(q, t) {
   const h = q.hist; if (!h.length) return q;
   for (let i = h.length - 1; i > 0; i--) {
     const a = h[i - 1], b = h[i];
-    if (a[0] <= t && t <= b[0]) { const k = (t - a[0]) / Math.max(1e-6, b[0] - a[0]); return { x: a[1] + (b[1] - a[1]) * k, y: a[2] + (b[2] - a[2]) * k, z: a[3] + (b[3] - a[3]) * k }; }
+    if (a[0] <= t && t <= b[0]) { const k = (t - a[0]) / Math.max(1e-6, b[0] - a[0]); return { x: a[1] + (b[1] - a[1]) * k, y: a[2] + (b[2] - a[2]) * k, z: a[3] + (b[3] - a[3]) * k, c: k < 0.5 ? a[4] : b[4] }; }
   }
-  const f = h[0]; return t < f[0] ? { x: f[1], y: f[2], z: f[3] } : q;
+  const f = h[0]; return t < f[0] ? { x: f[1], y: f[2], z: f[3], c: f[4] } : { x: q.x, y: q.y, z: q.z, c: q.crouch };
 }
 // a spell is a straight line from the caster's chest to the point under the crosshair
 function shoot(r, p, ax, ay, az, lagSec) {
   const t = now();
   if (!p.alive || r.phase !== 'match' || t < p.cdBolt) return;
   if (![ax, ay, az].every(Number.isFinite)) return;
-  const ox = p.x, oy = p.y + 1.35, oz = p.z;
+  const ox = p.x, oy = p.y + (p.crouch ? 0.95 : 1.35), oz = p.z;
   let dx = ax - ox, dy = ay - oy, dz = az - oz; const L = Math.hypot(dx, dy, dz);
   if (!(L > 0.3)) { dx = Math.sin(p.ry); dy = 0; dz = Math.cos(p.ry); } else { dx /= L; dy /= L; dz /= L; }
   p.cdBolt = t + RULES.bolt.cd; p.castT = 0.3; p.protT = 0; p.shots++;
@@ -135,7 +135,7 @@ function shoot(r, p, ax, ay, az, lagSec) {
   for (const q of r.players.values()) {
     if (!q.alive || q.team === p.team) continue;
     const at = posAt(q, back);
-    const h = A.hitWizard(ox, oy, oz, dx, dy, dz, tEnd, at.x, at.y || 0, at.z);
+    const h = A.hitWizard(ox, oy, oz, dx, dy, dz, tEnd, at.x, at.y || 0, at.z, !!at.c);
     if (h && h.t < tEnd) { tEnd = h.t; hit = q; head = h.head; }
   }
   const ev = { o: p.n, s: p.skin, x0: r2(ox), y0: r2(oy), z0: r2(oz), x1: r2(ox + dx * tEnd), y1: r2(oy + dy * tEnd), z1: r2(oz + dz * tEnd), h: 0 };
@@ -210,10 +210,11 @@ function botThink(r, b, dt) {
       const side = (Math.random() - 0.5) * 2 * dist * spread;
       shoot(r, b, target.x - dz / L * side, aimY, target.z + dx / L * side, 0);
     }
-    if (b.onGround && Math.random() < 0.012) b.vy = 7.4;
-  } else { ai.react = 0; if (mx || mz) b.ry = Math.atan2(mx, mz); }
+    if (b.onGround && Math.random() < 0.008) b.vy = 7.4;
+    ai.crouchT = (ai.crouchT || 0) - dt; if (ai.crouchT <= 0) { b.crouch = Math.random() < 0.3; ai.crouchT = 1.2 + Math.random() * 1.8; }
+  } else { ai.react = 0; b.crouch = false; if (mx || mz) b.ry = Math.atan2(mx, mz); }
   const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
-  const sp = RULES.speed * 0.85 * dt, ox = b.x, oz = b.z;
+  const sp = RULES.speed * 0.85 * (b.crouch ? RULES.crouchSpeed : 1) * dt, ox = b.x, oz = b.z;
   A.step(b, mx * sp, mz * sp, dt);
   b.moving = L > 0.1; b.air = !b.onGround;
   // stuck on something: pick a new route and hop
@@ -235,10 +236,10 @@ setInterval(() => {
       if (!p.alive && p.respawnAt && t >= p.respawnAt) { p.respawnAt = 0; spawn(r, p); }
       if (p.bot) botThink(r, p, TICK);
     }
-    for (const p of r.players.values()) { p.hist.push([t, p.x, p.y || 0, p.z]); if (p.hist.length > 40) p.hist.shift(); }
+    for (const p of r.players.values()) { p.hist.push([t, p.x, p.y || 0, p.z, p.crouch ? 1 : 0]); if (p.hist.length > 40) p.hist.shift(); }
     if (r.phase === 'match' && t >= r.endsAt) endMatch(r);
     if (++r.tickN % SNAP_EVERY === 0 && r.phase === 'match') {
-      const ps = [...r.players.values()].map(p => [p.n, r2(p.x), r2(p.z), r2(p.ry), Math.round(p.hp), (p.alive ? 1 : 0) | (p.moving ? 2 : 0) | (p.castT > 0 ? 4 : 0) | (p.protT > 0 ? 8 : 0) | (p.air ? 16 : 0), r2(p.y)]);
+      const ps = [...r.players.values()].map(p => [p.n, r2(p.x), r2(p.z), r2(p.ry), Math.round(p.hp), (p.alive ? 1 : 0) | (p.moving ? 2 : 0) | (p.castT > 0 ? 4 : 0) | (p.protT > 0 ? 8 : 0) | (p.air ? 16 : 0) | (p.crouch ? 32 : 0), r2(p.y)]);
       toRoom(r, 's', { l: Math.max(0, Math.round(r.endsAt - t)), p: ps });
     }
   }
@@ -332,7 +333,7 @@ io.on('connection', socket => {
     if (Math.hypot(p.x - x, p.z - z) > 0.25) corr = true;
     const g = A.groundAt(p.x, p.z, y);
     if (y < g - 0.3 || y > g + 2.2) { y = g; corr = true; }   // inside a floor / flying
-    me.x = p.x; me.z = p.z; me.y = y; me.ry = Number(d.ry) || 0; me.moving = !!d.m; me.air = !!d.a;
+    me.x = p.x; me.z = p.z; me.y = y; me.ry = Number(d.ry) || 0; me.moving = !!d.m; me.air = !!d.a; me.crouch = !!d.c;
     if (corr) socket.emit('corr', { x: r2(me.x), z: r2(me.z), y: r2(me.y) });
   });
   socket.on('shoot', d => { if (role === 'phone' && me && d) shoot(room, me, Number(d.x), Number(d.y), Number(d.z), Number(d.lag) / 1000); });

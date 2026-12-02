@@ -35,7 +35,7 @@ const H = {
   in(d) {
     if (!me || !me.alive || r.phase !== 'match' || !d) return;
     const y = Math.max(0, Number(d.y) || 0); const p = A.collide({ x: Number(d.x), z: Number(d.z), y });
-    me.x = p.x; me.z = p.z; me.y = y; me.ry = Number(d.ry) || 0; me.moving = !!d.m; me.air = !!d.a;
+    me.x = p.x; me.z = p.z; me.y = y; me.ry = Number(d.ry) || 0; me.moving = !!d.m; me.air = !!d.a; me.crouch = !!d.c;
   },
   shoot(d) { if (me && d) shoot(r, me, Number(d.x), Number(d.y), Number(d.z), Number(d.lag) / 1000); },
   ping2(t, ack) { ack && setTimeout(() => ack(t), 0); },
@@ -83,7 +83,7 @@ R('<div id="lobbyMsg">Waiting for the host to start…</div>',
 '''<div class="botrow"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
   <span class="lbl" style="margin-left:14px">Enemies</span><button class="arrow sm" data-b="B-">−</button><b id="nB">0</b><button class="arrow sm" data-b="B+">+</button></div>
   <button class="btn" id="go">START MATCH</button>
-  <div id="lobbyMsg">WASD move · Mouse aim · Click cast · Space jump · Esc frees the mouse</div>''')
+  <div id="lobbyMsg">WASD move · Mouse aim · Click cast · Space jump · C crouch · Esc frees the mouse</div>''')
 R('#lobbyMsg{color:var(--dim);font-size:17px;text-align:center}','''#lobbyMsg{color:var(--dim);font-size:17px;text-align:center}
 body.playing #quit{display:block}
 @media (hover:hover) and (pointer:fine){.abtn{display:none!important}}

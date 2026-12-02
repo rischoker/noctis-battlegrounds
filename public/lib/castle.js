@@ -76,13 +76,14 @@ export async function buildCastle(scene, A, { onProgress } = {}) {
   const mat = (map, color = 0xffffff) => new THREE.MeshLambertMaterial({ map, color, vertexColors: true });
   const M = {
     outer: mat(T.outer), wall: mat(T.wall), keep: mat(T.keep), low: mat(T.low), pillar: mat(T.wall, 0xeae2d4),
-    parapet: mat(T.wall, 0xf1ebe0), stair: mat(T.floor, 0xe8dcc7), plat: mat(T.wood), roof: mat(T.floor, 0xd8cdf0), crate: mat(T.wood, 0xb48a64),
+    parapet: mat(T.wall, 0xf1ebe0), tower: mat(T.outer, 0xe6dccb), stair: mat(T.floor, 0xe8dcc7), plat: mat(T.wood), roof: mat(T.floor, 0xd8cdf0), crate: mat(T.wood, 0xb48a64),
   };
   const groups = {};
   const inKeep = b => Math.abs(b.x) <= 6.2 && Math.abs(b.z) <= 6.2;
   for (const b of A.BLOCKS) {
+    if (b.k === 'crate') continue; // drawn with the KayKit crate model
     let key = b.k; if (key === 'wall' && inKeep(b)) key = 'keep'; if (key === 'parapet' && inKeep(b)) key = 'keep';
-    (groups[key] = groups[key] || []).push(boxGeo(b, key === 'outer' ? 3 : key === 'stair' || key === 'roof' ? 2 : 2.2));
+    (groups[key] = groups[key] || []).push(boxGeo(b, key === 'outer' || key === 'tower' ? 3 : key === 'stair' || key === 'roof' ? 2 : 2.2));
   }
   for (const [k, list] of Object.entries(groups)) {
     const m = new THREE.Mesh(mergeGeometries(list), M[k] || M.wall); m.matrixAutoUpdate = false; scene.add(m);
@@ -100,7 +101,13 @@ export async function buildCastle(scene, A, { onProgress } = {}) {
     for (let x = -A.W - 1; x <= A.W + 1; x += 2) { pts.push([x, -A.D - 0.75]); pts.push([x, A.D + 0.75]); }
     for (let z = -A.D + 1; z <= A.D - 1; z += 2) { pts.push([-A.W - 0.75, z]); pts.push([A.W + 0.75, z]); }
     const inst = new THREE.InstancedMesh(merlon, new THREE.MeshLambertMaterial({ map: T.outer }), pts.length); const m4 = new THREE.Matrix4();
-    pts.forEach(([x, z], i) => { m4.makeTranslation(x, 5.5 + 0.45, z); inst.setMatrixAt(i, m4); }); scene.add(inst);
+    const OH = Math.max(...A.BLOCKS.filter(b => b.k === 'outer').map(b => b.y1));
+    pts.forEach(([x, z], i) => { m4.makeTranslation(x, OH + 0.45, z); inst.setMatrixAt(i, m4); }); scene.add(inst);
+  }
+  // pointed roofs on the keep towers
+  for (const b of A.BLOCKS) if (b.k === 'tower') {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(b.w * 0.85, 3.4, 8), new THREE.MeshLambertMaterial({ color: 0x5b4a8c, flatShading: true })); c.position.set(b.x, b.y1 + 1.7, b.z); scene.add(c);
+    const r = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.3, 0.4, b.d + 0.3), new THREE.MeshLambertMaterial({ color: 0xcfc4b0 })); r.position.set(b.x, b.y1, b.z); scene.add(r);
   }
 
   /* ---------- props (GLB) ---------- */
@@ -119,11 +126,11 @@ export async function buildCastle(scene, A, { onProgress } = {}) {
     o.traverse(m => { if (m.isMesh) m.matrixAutoUpdate = false; }); o.updateMatrixWorld(true); scene.add(o); return o;
   };
   // corner towers and the great keep behind the north wall
-  for (const [x, z] of [[-A.W - 1, -A.D - 1], [A.W + 1, -A.D - 1], [-A.W - 1, A.D + 1], [A.W + 1, A.D + 1]]) put('castle/tower_B', x, 0, z, 4.2);
-  put('castle/castle', 0, 0, -A.D - 14, 7);
-  put('castle/tower_A', -22, 0, -A.D - 9, 4.5); put('castle/tower_A', 22, 0, -A.D - 9, 4.5);
+  for (const [x, z] of [[-A.W - 2, -A.D - 2], [A.W + 2, -A.D - 2], [-A.W - 2, A.D + 2], [A.W + 2, A.D + 2]]) put('castle/tower_B', x, 0, z, 9);
+  for (const [x, z] of [[-14, -A.D - 3], [14, -A.D - 3], [-14, A.D + 3], [14, A.D + 3], [-A.W - 3, -12], [-A.W - 3, 12], [A.W + 3, -12], [A.W + 3, 12]]) put('castle/tower_A', x, 0, z, 7.5);
+  put('castle/castle', 0, 0, -A.D - 30, 13);
   // portcullis behind each spawn
-  put('kn/metal-gate', -A.W + 0.05, 0, 0, 5.2, 0); put('kn/metal-gate', A.W - 0.05, 0, 0, 5.2, Math.PI);
+  put('kn/metal-gate', -A.W + 0.05, 0, 0, 8, 0); put('kn/metal-gate', A.W - 0.05, 0, 0, 8, Math.PI);
   // mountains around the castle
   const mts = ['deco/mountain_A_grass_trees', 'deco/mountain_B_grass_trees', 'deco/mountain_C_grass_trees'];
   for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + 0.2, r = 78 + (i % 3) * 10; put(mts[i % 3], Math.cos(a) * r, -0.5, Math.sin(a) * r, 13 + (i % 4) * 3, a * 2); }
@@ -137,8 +144,15 @@ export async function buildCastle(scene, A, { onProgress } = {}) {
   // team banners and lanterns on the spawn gates, barrels and weapon racks in the bases
   for (const s of [-1, 1]) {
     const col = s < 0 ? 0x2ee6d6 : 0xff4655; // banners on the lane side of the gate wall
-    for (const z of [-21.2, -12.8, -4.2, 4.2, 12.8, 21.2]) put('kn/flag-banner-long', s * (27 - 0.56), 0.6, z, 1.45, s < 0 ? 0 : Math.PI, col);
-    for (const z of [-20.6, -13.4, -3.6, 3.6, 13.4, 20.6]) put('kn/lantern', s * (27 + 0.9), 0, z, 1.15);
+    // tall cloth banners in the team colour, hung on the lane side of the gate wall
+    for (const z of [-12.6, -4.4, 4.4, 12.6]) {
+      const ban = new THREE.Group(); const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4.6), new THREE.MeshLambertMaterial({ color: col, side: THREE.DoubleSide }));
+      cloth.position.y = 5.3; ban.add(cloth);
+      const hem = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.35), new THREE.MeshLambertMaterial({ color: 0xffe9b0, side: THREE.DoubleSide })); hem.position.set(0, 3.2, 0.01); ban.add(hem);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2, 6), new THREE.MeshLambertMaterial({ color: 0x5a3a22 })); rod.rotation.z = Math.PI / 2; rod.position.y = 7.65; ban.add(rod);
+      ban.position.set(s * (27 - 0.75), 0, z); ban.rotation.y = s < 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(ban);
+    }
+    for (const z of [-20.6, -13.4, -3.6, 3.6, 13.4, 20.6]) put('kn/lantern', s * (27 + 1.1), 0, z, 1.15);
     put('deco/barrel', s * 34.6, 0, -12, 5); put('deco/barrel', s * 34.4, 0, -11, 5); put('deco/weaponrack', s * 35.2, 0, 10, 5.5, s < 0 ? Math.PI / 2 : -Math.PI / 2);
   }
   for (const [x, z] of [[-6.9, -1.9], [6.9, 1.9], [-1.9, 6.9], [1.9, -6.9]]) put('kn/lantern', x, 0, z, 1.1);
