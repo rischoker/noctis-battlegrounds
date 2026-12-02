@@ -31,6 +31,15 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 - Local: `npm install` y `npm start` → http://localhost:3000 (proyector) y http://localhost:3000/play (celular).
 - Render: `render.yaml` incluido (servicio web gratuito, `npm start`).
 
+## Mapa: Castillo Noctis
+
+Tres rutas inspiradas en CS / Valorant / Halo, en espejo para que ambos equipos tengan lo mismo:
+- **Patio largo (norte):** visión lejana, cobertura baja y un balcón de madera a 3 m con escaleras en ambos extremos (se puede pasar por debajo).
+- **Torre (centro):** torreón de dos pisos con cuatro puertas, escaleras interiores y techo con parapeto (zona de Rey de la colina).
+- **Galerías (sur):** pasillos estrechos, puertas y esquinas ciegas.
+- Geometría en `public/shared/arena.js` (la misma para colisiones, disparos y bots). Los bots navegan con una malla de puntos generada automáticamente (A*).
+- Decoración: torres, castillo, cajas, barriles, estandartes, faroles, rastrillo y montañas de KayKit Medieval Hexagon (Kay Lousberg, CC0) y Kenney (CC0), tomados de Castle Quest.
+
 ## Pendiente (siguientes versiones)
 
 - Modos Captura el grimorio y Rey de la torre (la zona central ya está marcada en el mapa).

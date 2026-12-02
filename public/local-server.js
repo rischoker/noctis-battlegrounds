@@ -53,11 +53,12 @@ function spawn(r, p) {
     m += Math.random() * 3; if (m > bestD) { bestD = m; best = s; }
   }
   p.x = best[0]; p.z = best[1]; p.ry = p.team === 'A' ? Math.PI / 2 : -Math.PI / 2;
-  p.hp = RULES.hp; p.y = 0; p.vy = 0; p.alive = true; p.protT = RULES.protect; p.lastIn = now(); p.burstT = 0.5;
-  toPlayer(p, 'spawn', { x: p.x, z: p.z, ry: p.ry, hp: p.hp });
+  p.hp = RULES.hp; p.y = A.groundAt(p.x, p.z, 0); p.vy = 0; p.onGround = true; p.air = false; p.alive = true; if (p.ai) p.ai.path = []; p.protT = RULES.protect; p.lastIn = now(); p.burstT = 0.5;
+  toPlayer(p, 'spawn', { x: p.x, z: p.z, y: p.y, ry: p.ry, hp: p.hp });
 }
 
 function startMatch(r) {
+  A.buildNav(); // bots' routes (built once)
   r.phase = 'countdown'; r.startsAt = now() + 4; r.proj = []; r.score = { A: 0, B: 0 }; r.feed = []; r.result = null;
   for (const p of r.players.values()) {
     Object.assign(p, { hs: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null, cdBolt: 0, cdBlink: 0 });
@@ -145,50 +146,54 @@ function kill(r, killer, victim, head = false) {
 }
 
 /* ---------------- bots ---------------- */
+// places worth going to when no enemy is around (high ground, lanes, the hill)
+const POI = [[0, 2, 3.6], [-10, -23, 3], [10, -23, 3], [0, -14, 0], [-20, 0, 0], [20, 0, 0], [-18, 14, 0], [18, 14, 0], [0, 21, 0], [-6, 21, 0], [6, 21, 0]];
 function botThink(r, b, dt) {
   if (!b.alive) return;
-  b.ai = b.ai || { wx: 0, wz: 0, retarget: 0, strafe: 1, strafeT: 0, react: 0 };
-  const ai = b.ai;
+  const ai = b.ai || (b.ai = { react: 0, repath: 0, path: [], strafe: 1, strafeT: 0, stuckT: 0 });
+  // closest enemy in clear line of fire
   let target = null, td = 1e9;
   for (const q of r.players.values()) {
     if (!q.alive || q.team === b.team) continue;
-    const d = Math.hypot(q.x - b.x, q.z - b.z);
-    if (d < 30 && A.rayT(b.x, b.z, q.x, q.z, 0.05) >= 1 && d < td) { td = d; target = q; }
+    const d = Math.hypot(q.x - b.x, q.z - b.z, (q.y || 0) - b.y);
+    if (d < 34 && d < td && A.los(b.x, b.y + 1.35, b.z, q.x, (q.y || 0) + 1.0, q.z)) { td = d; target = q; }
   }
+  ai.repath -= dt;
+  if (ai.repath <= 0) {
+    ai.repath = 0.9 + Math.random() * 0.6;
+    let goal = null;
+    if (target) { if (td > 13) goal = target; }
+    else {
+      let e = null, ed = 1e9;
+      for (const q of r.players.values()) if (q.alive && q.team !== b.team) { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d < ed) { ed = d; e = q; } }
+      if (e && Math.random() < 0.75) goal = e;
+      else { if (!ai.poi || Math.random() < 0.3) { const p = POI[Math.floor(Math.random() * POI.length)]; ai.poi = { x: p[0], z: p[1], y: p[2] }; } goal = ai.poi; }
+    }
+    ai.path = goal ? A.path(A.nearestNode(b.x, b.z, b.y), A.nearestNode(goal.x, goal.z, goal.y || 0)) : [];
+  }
+  while (ai.path.length && Math.hypot(ai.path[0].x - b.x, ai.path[0].z - b.z) < 0.8 && Math.abs(ai.path[0].y - b.y) < 1.2) ai.path.shift();
   let mx = 0, mz = 0;
-  ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafe = Math.random() < 0.5 ? -1 : 1; ai.strafeT = 0.8 + Math.random() * 1.4; }
+  if (ai.path.length) { const n = ai.path[0]; const dx = n.x - b.x, dz = n.z - b.z, L = Math.hypot(dx, dz) || 1; mx = dx / L; mz = dz / L; }
+  ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafe = Math.random() < 0.5 ? -1 : 1; ai.strafeT = 0.7 + Math.random() * 1.3; }
   if (target) {
     ai.react += dt;
     const dx = target.x - b.x, dz = target.z - b.z, L = Math.hypot(dx, dz) || 1;
-    const want = td > 14 ? 1 : td < 7 ? -0.6 : 0;
-    mx = dx / L * want - dz / L * ai.strafe * 0.8; mz = dz / L * want + dx / L * ai.strafe * 0.8;
+    if (!ai.path.length) { const back = td < 6 ? -0.5 : 0; mx = dx / L * back - dz / L * ai.strafe * 0.8; mz = dz / L * back + dx / L * ai.strafe * 0.8; }
     b.ry = Math.atan2(dx, dz);
     if (ai.react > 0.35 && Math.random() < 0.3) {
-      // lead the target a little, with human-like error
       const spread = 0.045 + Math.random() * 0.05, dist = Math.max(1, td);
       const aimY = (target.y || 0) + (Math.random() < 0.25 ? 1.5 : 0.75) + (Math.random() - 0.5) * dist * spread;
       const side = (Math.random() - 0.5) * 2 * dist * spread;
       shoot(r, b, target.x - dz / L * side, aimY, target.z + dx / L * side, 0);
     }
-  } else {
-    ai.react = 0;
-    ai.retarget -= dt;
-    // wander toward the enemy side / centre
-    if (ai.retarget <= 0 || Math.hypot(ai.wx - b.x, ai.wz - b.z) < 2) {
-      let e = null, ed = 1e9; for (const q of r.players.values()) if (q.alive && q.team !== b.team) { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d < ed) { ed = d; e = q; } }
-      ai.wx = e ? e.x + (Math.random() - 0.5) * 8 : (Math.random() - 0.5) * 40; ai.wz = e ? e.z + (Math.random() - 0.5) * 8 : (Math.random() - 0.5) * 30;
-      ai.retarget = 2 + Math.random() * 2;
-    }
-    const dx = ai.wx - b.x, dz = ai.wz - b.z, L = Math.hypot(dx, dz) || 1;
-    mx = dx / L; mz = dz / L; b.ry = Math.atan2(mx, mz);
-  }
-  const L = Math.hypot(mx, mz);
-  if (L > 0.01) {
-    const sp = RULES.speed * 0.85 * dt / Math.max(1, L);
-    const ox = b.x, oz = b.z; b.x += mx * sp; b.z += mz * sp; A.collide(b);
-    if (Math.hypot(b.x - ox, b.z - oz) < sp * 0.3) { ai.retarget = 0; ai.strafe *= -1; }
-    b.moving = true;
-  } else b.moving = false;
+    if (b.onGround && Math.random() < 0.012) b.vy = 7.4;
+  } else { ai.react = 0; if (mx || mz) b.ry = Math.atan2(mx, mz); }
+  const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
+  const sp = RULES.speed * 0.85 * dt, ox = b.x, oz = b.z;
+  A.step(b, mx * sp, mz * sp, dt);
+  b.moving = L > 0.1; b.air = !b.onGround;
+  // stuck on something: pick a new route and hop
+  if (b.moving && Math.hypot(b.x - ox, b.z - oz) < sp * 0.25) { ai.stuckT += dt; if (ai.stuckT > 0.5) { ai.stuckT = 0; ai.repath = 0; ai.path = []; if (b.onGround) b.vy = 7.4; } } else ai.stuckT = 0;
 }
 
 /* ---------------- main loop ---------------- */
@@ -207,13 +212,9 @@ setInterval(() => {
       if (p.bot) botThink(r, p, TICK);
     }
     for (const p of r.players.values()) { p.hist.push([t, p.x, p.y || 0, p.z]); if (p.hist.length > 40) p.hist.shift(); }
-    for (const p of r.players.values()) if (p.bot) { // bot jumps (visual + can dodge)
-      if (p.alive && p.y === 0 && p.ai && p.ai.react > 0 && Math.random() < 0.012) p.vy = 7.4;
-      if (p.vy || p.y > 0) { p.vy -= 22 * TICK; p.y = Math.max(0, p.y + p.vy * TICK); if (p.y === 0) p.vy = 0; }
-    }
     if (r.phase === 'match' && t >= r.endsAt) endMatch(r);
     if (++r.tickN % SNAP_EVERY === 0 && r.phase === 'match') {
-      const ps = [...r.players.values()].map(p => [p.n, r2(p.x), r2(p.z), r2(p.ry), Math.round(p.hp), (p.alive ? 1 : 0) | (p.moving ? 2 : 0) | (p.castT > 0 ? 4 : 0) | (p.protT > 0 ? 8 : 0), r2(p.y)]);
+      const ps = [...r.players.values()].map(p => [p.n, r2(p.x), r2(p.z), r2(p.ry), Math.round(p.hp), (p.alive ? 1 : 0) | (p.moving ? 2 : 0) | (p.castT > 0 ? 4 : 0) | (p.protT > 0 ? 8 : 0) | (p.air ? 16 : 0), r2(p.y)]);
       toRoom(r, 's', { l: Math.max(0, Math.round(r.endsAt - t)), p: ps });
     }
   }
@@ -232,8 +233,8 @@ const H = {
   robe(s) { s = Number(s); if (me && s >= 0 && s < 6) { me.skin = s; pushRoster(r); } },
   in(d) {
     if (!me || !me.alive || r.phase !== 'match' || !d) return;
-    const p = A.collide({ x: Number(d.x), z: Number(d.z) });
-    me.x = p.x; me.z = p.z; me.y = Math.max(0, Math.min(1.6, Number(d.y) || 0)); me.ry = Number(d.ry) || 0; me.moving = !!d.m;
+    const y = Math.max(0, Number(d.y) || 0); const p = A.collide({ x: Number(d.x), z: Number(d.z), y });
+    me.x = p.x; me.z = p.z; me.y = y; me.ry = Number(d.ry) || 0; me.moving = !!d.m; me.air = !!d.a;
   },
   shoot(d) { if (me && d) shoot(r, me, Number(d.x), Number(d.y), Number(d.z), Number(d.lag) / 1000); },
   ping2(t, ack) { ack && setTimeout(() => ack(t), 0); },

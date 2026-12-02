@@ -34,8 +34,8 @@ const H = {
   robe(s) { s = Number(s); if (me && s >= 0 && s < 6) { me.skin = s; pushRoster(r); } },
   in(d) {
     if (!me || !me.alive || r.phase !== 'match' || !d) return;
-    const p = A.collide({ x: Number(d.x), z: Number(d.z) });
-    me.x = p.x; me.z = p.z; me.y = Math.max(0, Math.min(1.6, Number(d.y) || 0)); me.ry = Number(d.ry) || 0; me.moving = !!d.m;
+    const y = Math.max(0, Number(d.y) || 0); const p = A.collide({ x: Number(d.x), z: Number(d.z), y });
+    me.x = p.x; me.z = p.z; me.y = y; me.ry = Number(d.ry) || 0; me.moving = !!d.m; me.air = !!d.a;
   },
   shoot(d) { if (me && d) shoot(r, me, Number(d.x), Number(d.y), Number(d.z), Number(d.lag) / 1000); },
   ping2(t, ack) { ack && setTimeout(() => ack(t), 0); },

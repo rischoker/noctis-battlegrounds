@@ -245,8 +245,10 @@ function drawMap(now){const g=mg;g.clearRect(0,0,map.width,map.height);
   g.fillStyle='#1c2733';g.fillRect(mx(-A.W),mz(-A.D),2*A.W*MS,2*A.D*MS);
   g.fillStyle='#2ee6d61a';g.fillRect(mx(-A.W),mz(-A.D),8*MS,2*A.D*MS);g.fillStyle='#ff46551a';g.fillRect(mx(A.W-8),mz(-A.D),8*MS,2*A.D*MS);
   g.strokeStyle='#ffffff10';g.lineWidth=1;for(let x=-A.W;x<=A.W;x+=4){g.beginPath();g.moveTo(mx(x),mz(-A.D));g.lineTo(mx(x),mz(A.D));g.stroke();}for(let z=-A.D;z<=A.D;z+=4){g.beginPath();g.moveTo(mx(-A.W),mz(z));g.lineTo(mx(A.W),mz(z));g.stroke();}
-  g.strokeStyle='#b79cff66';g.lineWidth=3;g.beginPath();g.arc(mx(0),mz(0),A.ZONE.r*MS,0,7);g.stroke();
-  for(const b of A.BLOCKS){if(b.k==='outer')continue;g.fillStyle=b.k==='core'?'#3a2f5c':b.k==='crate'?'#6b4a33':b.k==='low'?'#5b6670':'#a99f90';g.fillRect(mx(b.x-b.w/2),mz(b.z-b.d/2),b.w*MS,b.d*MS);}
+  
+  // castle blocks, darker = lower; walkable high ground (balcony, keep roof) in violet
+  const COL={wall:'#a99f90',low:'#5b6670',crate:'#6b4a33',pillar:'#bdb3a3',stair:'#7d6e98',plat:'#6b5a96',roof:'#5e4f8c',parapet:'#d8cfc0'};
+  for(const b of A.BLOCKS.filter(b=>b.k!=='outer').sort((p,q)=>p.y1-q.y1)){g.fillStyle=COL[b.k]||'#a99f90';g.fillRect(mx(b.x-b.w/2),mz(b.z-b.d/2),b.w*MS,b.d*MS);}
   g.strokeStyle='#ece8e1';g.lineWidth=3;g.strokeRect(mx(-A.W),mz(-A.D),2*A.W*MS,2*A.D*MS);
   // spells in flight
   for(const [i,s] of SHOTS){const age=(now-s.t)/1000;if(age>.35){SHOTS.delete(i);continue;}
