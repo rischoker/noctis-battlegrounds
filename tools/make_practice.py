@@ -100,8 +100,8 @@ R("setLobbyWizard(S.skin,S.team);syncRoster(res.players);show('join',false);","s
 R("ctrl.addEventListener('mousedown',e=>{if(e.button===0){if(document.pointerLockElement!==ctrl){ctrl.requestPointerLock&&ctrl.requestPointerLock();}IN.fire=true;tryCast();}});",
   "ctrl.addEventListener('mousedown',e=>{IN.mouseDown=true;if(e.button===0){if(document.pointerLockElement!==ctrl){try{const p=ctrl.requestPointerLock&&ctrl.requestPointerLock();p&&p.catch&&p.catch(()=>{});}catch(err){}}IN.fire=true;tryCast();}});")
 R("addEventListener('mouseup',()=>{if(IN.fireId===null)IN.fire=false;});","addEventListener('mouseup',()=>{IN.mouseDown=false;if(IN.fireId===null)IN.fire=false;});")
-R("addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl)look(e.movementX,e.movementY);});","addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl||(IN.mouseDown&&S.phase==='match'))look(e.movementX,e.movementY);});")
-R("    if(IN.fire)tryCast();","    if(IN.fire)tryCast();if(IN.keys.ArrowLeft||IN.keys.KeyQ)S.yaw+=2.4*dt;if(IN.keys.ArrowRight||IN.keys.KeyE)S.yaw-=2.4*dt;")
+R("addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl)look(e.movementX,e.movementY,true);});","addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl||(IN.mouseDown&&S.phase==='match'))look(e.movementX,e.movementY,true);});")
+R("    if(IN.fire)tryCast();","    if(IN.fire)tryCast();if(IN.keys.ArrowLeft||IN.keys.KeyQ)S.yawT=(S.yawT??S.yaw)+2.4*dt;if(IN.keys.ArrowRight||IN.keys.KeyE)S.yawT=(S.yawT??S.yaw)-2.4*dt;")
 open(P('public','practice.html'),'w').write(s)
 # artifact copy: three.js and fonts from CDNs, assets beside the page
 art=s.replace('<link rel="stylesheet" href="vendor/fonts.css">','<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Bebas+Neue&display=swap">')

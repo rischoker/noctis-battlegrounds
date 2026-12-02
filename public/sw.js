@@ -1,12 +1,13 @@
 // Noctis Battlegrounds service worker: stores the game's models, textures, fonts and code on the phone.
 // Bump VERSION whenever assets change; phones then download only the new copy once.
-const VERSION = 'nbg-v1';
+const VERSION = 'nbg-v2';
 const CORE = [
   'play.html', 'manifest.webmanifest', 'shared/arena.js', 'lib/kit.js',
   'a_wizard.js', 'a_staffs.js', 'a_ual.js', 'wiz0.webp', 'wiz1.webp', 'wiz2.webp',
   'vendor/three/three.module.min.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/utils/BufferGeometryUtils.js',
   'vendor/fonts.css', 'vendor/fonts/bebas-neue-latin-400-normal.woff2', 'vendor/fonts/barlow-condensed-latin-600-normal.woff2', 'vendor/fonts/barlow-condensed-latin-700-normal.woff2',
   'icon-192.png', 'icon-512.png',
+  'sfx/double.mp3', 'sfx/triple.mp3', 'sfx/monster.mp3', 'sfx/rampage.mp3',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

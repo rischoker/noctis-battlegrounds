@@ -137,6 +137,10 @@ function tone(f,d,type='sine',v=.05,slide=1,delay=0){const a=ac();if(!a)return;c
 const SFX={join(){tone(660,.12,'triangle',.05);tone(990,.15,'triangle',.05,1,.08);},kill(){tone(220,.25,'sawtooth',.04,.5);},multi(){[523,784,1047].forEach((f,i)=>tone(f,.2,'triangle',.07,1,i*.08));},
   tick(){tone(900,.1,'square',.05);},go(){[523,659,784,1047].forEach((f,i)=>tone(f,.3,'triangle',.07,1,i*.06));},win(){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,'triangle',.06,1,i*.12));}};
 
+/* ---------- announcer (multi-kills) ---------- */
+const ANN={};const ANN_FILES={2:'sfx/double.mp3',3:'sfx/triple.mp3',4:'sfx/monster.mp3',5:'sfx/rampage.mp3'};
+function loadAnnouncer(){const a=ac();if(!a||ANN.loading)return;ANN.loading=1;for(const [k,u] of Object.entries(ANN_FILES))fetch(u).then(r=>r.arrayBuffer()).then(b=>a.decodeAudioData(b)).then(buf=>ANN[k]=buf).catch(()=>{});}
+function announce(multi){const a=ac();const buf=ANN[Math.min(5,multi)];if(!a||!buf)return false;const s=a.createBufferSource(),g=a.createGain();g.gain.value=1;s.buffer=buf;s.connect(g).connect(a.destination);s.start();return true;}
 /* ---------- 3D: lobby + podium ---------- */
 const canvas=$('c');const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
 renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
@@ -210,15 +214,15 @@ socket.on('k',d=>{H.score=d.score;const a=H.players.get(d.a),v=H.players.get(d.v
   const el=document.createElement('div');el.innerHTML=`<span style="color:${a?TEAM[a.team].color:'#fff'}">${esc(a?a.name:'?')}</span> ✦ <span style="color:${v?TEAM[v.team].color:'#fff'}">${esc(v?v.name:'?')}</span>`;$('feedH').prepend(el);setTimeout(()=>el.remove(),6000);while($('feedH').children.length>6)$('feedH').lastChild.remove();
   SFX.kill();
   // "kill cam" card on the big screen for multikills and streaks
-  if(a&&(d.multi>=2||d.streak===5||d.streak===8)){const t=d.multi>=4?'QUADRA KILL':d.multi===3?'TRIPLE KILL':d.multi===2?'DOUBLE KILL':d.streak+' IN A ROW';
-    $('kcT').textContent=t;$('kcT').style.color=TEAM[a.team].color;$('kcS').textContent=a.name.toUpperCase();$('killcam').classList.add('on');clearTimeout(H.kcT);H.kcT=setTimeout(()=>$('killcam').classList.remove('on'),1800);SFX.multi();
-    if(performance.now()-H.said>3000){H.said=performance.now();say(d.multi>=3?`Incredible, ${a.name}!`:d.multi===2?`Double kill for ${a.name}!`:`${a.name} cannot be stopped!`);}}
+  if(a&&(d.multi>=2||d.streak===5||d.streak===8)){const t=d.multi>=5?'RAMPAGE':d.multi===4?'MONSTER KILL':d.multi===3?'TRIPLE KILL':d.multi===2?'DOUBLE KILL':d.streak+' IN A ROW';
+    $('kcT').textContent=t;$('kcT').style.color=TEAM[a.team].color;$('kcS').textContent=a.name.toUpperCase();$('killcam').classList.add('on');clearTimeout(H.kcT);H.kcT=setTimeout(()=>$('killcam').classList.remove('on'),2200);const spoke=d.multi>=2&&announce(d.multi);if(!spoke)SFX.multi();
+    if(!spoke&&performance.now()-H.said>3000){H.said=performance.now();say(d.multi>=3?`Incredible, ${a.name}!`:d.multi===2?`Double kill for ${a.name}!`:`${a.name} cannot be stopped!`);}}
   paintSides();});
 socket.on('end',onEnd);
 
 /* ---------- lobby / countdown ---------- */
 let started=false;
-$('openBtn').onclick=()=>{started=true;ac();show('start',false);show('lobbyUI');create();
+$('openBtn').onclick=()=>{started=true;ac();loadAnnouncer();show('start',false);show('lobbyUI');create();
   setTimeout(()=>{cat.play('greet');say('Welcome to the Battlegrounds, wizards. Scan the code, pick your robe, and choose your side.');},600);};
 $('botA').onclick=()=>socket.emit('host:bot',{add:true,team:'A'});$('botB').onclick=()=>socket.emit('host:bot',{add:true,team:'B'});$('botX').onclick=()=>socket.emit('host:bot',{});
 $('shuffle').onclick=()=>socket.emit('host:shuffle');$('startBtn').onclick=()=>socket.emit('host:start');
