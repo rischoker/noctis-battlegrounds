@@ -33,7 +33,7 @@ const RULES = {
   speed: 6.2, hp: 100,
   bolt: { dmg: 24, head: 55, range: 70, cd: 0.33, maxLag: 0.3 }, // instant-travel spell (like a bullet)
   blink: { dist: 5.5, cd: 5 },
-  respawn: 4, protect: 1.6,
+  respawn: 4, protect: 1.6, multiGap: 10,
   matchSec: 240, killGoal: 25,
   maxHumans: 8, maxTotal: 10,
 };
@@ -152,11 +152,14 @@ function blink(r, p, dx, dz) {
   p.cdBlink = t + RULES.blink.cd; p.burstT = 0.6; return true;
 }
 function kill(r, killer, victim, head = false) {
-  victim.alive = false; victim.d++; victim.streak = 0; victim.respawnAt = now() + RULES.respawn; victim.hp = 0;
+  victim.alive = false; victim.d++; victim.streak = 0; victim.multi = []; victim.respawnAt = now() + RULES.respawn; victim.hp = 0;
   let multi = 1;
   if (killer && killer !== victim) {
     killer.k++; killer.streak++; killer.bestStreak = Math.max(killer.bestStreak, killer.streak);
-    const t = now(); killer.multi = killer.multi.filter(x => t - x < 6); killer.multi.push(t); multi = killer.multi.length;
+    // multi-kill chain: each kill within RULES.multiGap s of the previous one keeps it going (Double → Triple → Monster → Rampage)
+    const t = now(); const last = killer.multi[killer.multi.length - 1];
+    if (!(last && t - last <= RULES.multiGap)) killer.multi = [];
+    killer.multi.push(t); multi = killer.multi.length;
     if (multi > killer.bestMulti) { killer.bestMulti = multi; killer.bestMultiAt = Math.round((t - (r.endsAt - RULES.matchSec)) * 10) / 10; }
     r.score[killer.team]++;
   }
