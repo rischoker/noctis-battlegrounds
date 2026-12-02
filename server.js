@@ -60,7 +60,7 @@ const freeSkin = r => { const used = new Set([...r.players.values()].map(p => p.
 
 function newPlayer(r, o) {
   return Object.assign({ n: r.nextN++, pid: crypto.randomBytes(8).toString('hex'), name: 'Wizard', skin: 0, team: pickTeam(r), bot: false, sid: null, connected: true,
-    x: 0, z: 0, ry: 0, hp: RULES.hp, alive: false, moving: false, castT: 0, protT: 0, respawnAt: 0, lastIn: now(), burstT: 0,
+    x: 0, z: 0, y: 0, vy: 0, ry: 0, hp: RULES.hp, alive: false, moving: false, castT: 0, protT: 0, respawnAt: 0, lastIn: now(), burstT: 0,
     cdBolt: 0, cdBlink: 0, k: 0, d: 0, dmg: 0, shots: 0, hits: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
 }
 const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, skin: p.skin, team: p.team, bot: p.bot, connected: p.connected }));
@@ -77,7 +77,7 @@ function spawn(r, p) {
     m += Math.random() * 3; if (m > bestD) { bestD = m; best = s; }
   }
   p.x = best[0]; p.z = best[1]; p.ry = p.team === 'A' ? Math.PI / 2 : -Math.PI / 2;
-  p.hp = RULES.hp; p.alive = true; p.protT = RULES.protect; p.lastIn = now(); p.burstT = 0.5;
+  p.hp = RULES.hp; p.y = 0; p.vy = 0; p.alive = true; p.protT = RULES.protect; p.lastIn = now(); p.burstT = 0.5;
   toPlayer(p, 'spawn', { x: p.x, z: p.z, ry: p.ry, hp: p.hp });
 }
 
@@ -148,7 +148,7 @@ function stepProjectiles(r, dt) {
     let tWall = A.rayT(pr.x, pr.z, nx, nz, 0.1);
     let hit = null, tHit = tWall;
     for (const q of r.players.values()) {
-      if (!q.alive || q.team === pr.team) continue;
+      if (!q.alive || q.team === pr.team || q.y > 1.0) continue; // jumped over it
       // closest approach of the segment to the wizard
       const ex = q.x - pr.x, ez = q.z - pr.z; let t = (ex * pr.dx + ez * pr.dz) / step; t = Math.max(0, Math.min(1, t));
       const cx = pr.x + pr.dx * step * t - q.x, cz = pr.z + pr.dz * step * t - q.z;
@@ -231,9 +231,13 @@ setInterval(() => {
       if (p.bot) botThink(r, p, TICK);
     }
     stepProjectiles(r, TICK);
+    for (const p of r.players.values()) if (p.bot) { // bot jumps (visual + can dodge)
+      if (p.alive && p.y === 0 && p.ai && p.ai.react > 0 && Math.random() < 0.012) p.vy = 7.4;
+      if (p.vy || p.y > 0) { p.vy -= 22 * TICK; p.y = Math.max(0, p.y + p.vy * TICK); if (p.y === 0) p.vy = 0; }
+    }
     if (r.phase === 'match' && t >= r.endsAt) endMatch(r);
     if (++r.tickN % SNAP_EVERY === 0 && r.phase === 'match') {
-      const ps = [...r.players.values()].map(p => [p.n, r2(p.x), r2(p.z), r2(p.ry), Math.round(p.hp), (p.alive ? 1 : 0) | (p.moving ? 2 : 0) | (p.castT > 0 ? 4 : 0) | (p.protT > 0 ? 8 : 0)]);
+      const ps = [...r.players.values()].map(p => [p.n, r2(p.x), r2(p.z), r2(p.ry), Math.round(p.hp), (p.alive ? 1 : 0) | (p.moving ? 2 : 0) | (p.castT > 0 ? 4 : 0) | (p.protT > 0 ? 8 : 0), r2(p.y)]);
       toRoom(r, 's', { l: Math.max(0, Math.round(r.endsAt - t)), p: ps });
     }
   }
@@ -324,7 +328,7 @@ io.on('connection', socket => {
     if (dist > allowed) { const k = allowed / dist; x = me.x + (x - me.x) * k; z = me.z + (z - me.z) * k; corr = true; }
     const p = A.collide({ x, z });
     if (Math.hypot(p.x - x, p.z - z) > 0.25) corr = true;
-    me.x = p.x; me.z = p.z; me.ry = Number(d.ry) || 0; me.moving = !!d.m;
+    me.x = p.x; me.z = p.z; me.y = Math.max(0, Math.min(1.6, Number(d.y) || 0)); me.ry = Number(d.ry) || 0; me.moving = !!d.m;
     if (corr) socket.emit('corr', { x: r2(me.x), z: r2(me.z) });
   });
   socket.on('cast', d => { if (role === 'phone' && me && d) cast(room, me, Number(d.dx), Number(d.dz)); });

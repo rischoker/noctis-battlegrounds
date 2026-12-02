@@ -253,12 +253,47 @@ function makeWizard(skin){
   mixer.addEventListener('finished',e=>{if(e.action===cur&&!dead)to(base,.25);});
   to('Idle_Loop',0);mixer.update(Math.random()*2);
   let glowK=0,glowT=0,cheerT=0;
+  // procedural layers for the arena: run cycle synced to distance, jump tuck, staff swing, clean fall on death
+  let walkW=0,walkTarget=0,phase=0,airK=0,air=false,castT=-1,castDir=1,dieT=-1,landT=0;
+  const qL=new THREE.Quaternion(),UP=V(0,1,0),LAT=V(),FWD=V();
+  const OVB=['thigh_l','thigh_r','calf_l','calf_r','upperarm_l','upperarm_r','lowerarm_r','spine_02','spine_03','Head'].map(n=>[bones[n],RIG.bindPose[list.indexOf(bones[n])].q]);
+  function rotW(b,axis,a){if(!a)return;b.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(b.quaternion);qr.setFromAxisAngle(axis,a);qa.premultiply(qr);b.quaternion.copy(qp.invert().multiply(qa));b.updateMatrixWorld(true);}
+  const e3=t=>{t=clamp(t,0,1);return 1-Math.pow(1-t,3);};
+  function overlays(dt){
+    rootG.getWorldQuaternion(qL);LAT.set(1,0,0).applyQuaternion(qL);FWD.set(0,0,1).applyQuaternion(qL);UP.set(0,1,0).applyQuaternion(qL);
+    walkW+=(walkTarget-walkW)*Math.min(1,dt*10);airK+=((air?1:0)-airK)*Math.min(1,dt*14);
+    const sw=Math.sin(phase),w=walkW*(1-airK);
+    // legs: stride + knee bend; in the air: tucked
+    rotW(bones.thigh_l,LAT,-sw*1.0*w-.75*airK);rotW(bones.thigh_r,LAT,sw*1.0*w-.55*airK);
+    rotW(bones.calf_l,LAT,Math.max(0,sw)*1.0*w+1.1*airK);rotW(bones.calf_r,LAT,Math.max(0,-sw)*1.0*w+.9*airK);
+    rotW(bones.upperarm_l,LAT,sw*.55*w-.5*airK);
+    // body: bob, forward lean, landing squash
+    landT=Math.max(0,landT-dt*5);
+    mesh.position.y=Math.abs(Math.cos(phase))*.07*w;mesh.rotation.x=.14*w+.1*airK;mesh.scale.set(1+landT*.12,1-landT*.15,1+landT*.12);
+    // staff swing (Hogwarts-style slash, alternating left→right / right→left)
+    let twist=0,raise=0,point=0;
+    if(castT>=0){castT+=dt;const T=castT/.42;
+      if(T<.28){const k=e3(T/.28);twist=.55*k;raise=.5*k;point=-.35*k;}
+      else if(T<.55){const k=e3((T-.28)/.27);twist=.55-1.25*k;raise=.5+.5*k;point=-.35+1.55*k;}
+      else if(T<1){const k=e3((T-.55)/.45);twist=-.7*(1-k);raise=1*(1-k);point=1.2*(1-k);}
+      else castT=-1;
+      twist*=castDir;}
+    rotW(bones.spine_02,UP,twist*.6);rotW(bones.spine_03,UP,twist*.4);
+    rotW(bones.upperarm_r,LAT,-raise*1.1);rotW(bones.upperarm_r,UP,twist*.5);rotW(bones.lowerarm_r,LAT,-raise*.5);
+    staffPivot.userData.swing=[point,twist*.9];
+    // death: fall backwards, staff drops, then sink
+    if(dieT>=0){dieT+=dt;const k=e3(dieT/.5);rootG.rotation.x=-k*1.45;rootG.position.y=-clamp((dieT-1.5)/.7,0,1)*.7;}
+  }
   const qa=new THREE.Quaternion(),qp=new THREE.Quaternion(),qr=new THREE.Quaternion(),fw=V();
   // chubby sleeves: push the arms slightly away from the robe after the animation is applied
   function armFix(){mesh.getWorldDirection(fw);{const h=bones.Head,rt=V(1,0,0);h.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(h.quaternion);qr.setFromAxisAngle(rt.applyQuaternion(rootG.getWorldQuaternion(new THREE.Quaternion())),-.38);qa.premultiply(qr);h.quaternion.copy(qp.invert().multiply(qa));}for(const [nm,sg] of [['upperarm_l',1],['upperarm_r',-1]]){const b=bones[nm];b.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(b.quaternion);
       qr.setFromAxisAngle(fw,.32*sg);qa.premultiply(qr);b.quaternion.copy(qp.invert().multiply(qa));}}
   return {root:rootG,skin,
+    stride(dist,dt,inAir=false){phase+=dist/.95*Math.PI;walkTarget=dist/Math.max(dt,1e-3)>.6?1:0;if(air&&!inAir)landT=1;air=inAir;},
     play(nm){if(dead&&nm!=='revive')return;
+      if(nm==='walk'||nm==='run'){walkTarget=1;return;}
+      if(nm==='stop'){walkTarget=0;return;}
+      if(nm==='swing'){castT=0;castDir*=-1;glowT=.5;return;}
       if(nm==='listen'){base='Spell_Simple_Idle_Loop';to('Spell_Simple_Enter',.2);glowT=99;return;}
       if(nm==='none'||nm==='sad'||nm==='idle'){base='Idle_Loop';to('Idle_Loop',.35);glowT=0;return;}
       if(nm==='cheer'){base='Idle_Loop';to('Dance_Loop',.25);cheerT=1.8;glowT=0;return;}
@@ -266,13 +301,13 @@ function makeWizard(skin){
       if(nm==='cast'){base='Idle_Loop';to('Spell_Simple_Shoot',.12);glowT=.8;return;}
       if(nm==='hit'){base='Idle_Loop';to('Hit_Chest',.08);flash=1;glowT=0;return;}
       if(nm==='walk'){base='Walk_Loop';to('Walk_Loop',.25);return;}
-      if(nm==='die'){dead=true;to('Death01',.15);glowT=0;return;}
-      if(nm==='revive'){dead=false;base='Idle_Loop';to('Idle_Loop',.4);}},
+      if(nm==='die'){dead=true;dieT=0;to('Hit_Chest',.08);flash=1;glowT=0;castT=-1;return;}
+      if(nm==='revive'){dead=false;dieT=-1;rootG.rotation.x=0;rootG.position.y=0;base='Idle_Loop';to('Idle_Loop',.3);}},
     handWorld(){const v=V();gem.getWorldPosition(v);return v;},
     chest(){const v=V();bones.spine_03.getWorldPosition(v);return v;},
-    update(dt){mixer.update(dt);armFix();
-      mesh.updateMatrixWorld(true);bones.hand_r.getWorldPosition(hv);rootG.worldToLocal(hv);staffPivot.position.lerp(hv,staffPivot.userData.init?Math.min(1,dt*18):1);staffPivot.userData.init=1;
-      const want=(glowT>0&&base!=='Spell_Simple_Idle_Loop')?.55:.08;tilt+=(want-tilt)*Math.min(1,dt*8);staffPivot.rotation.set(tilt,0,-.12);if(cheerT>0){cheerT-=dt;if(cheerT<=0&&!dead)to('Idle_Loop',.4);}
+    update(dt){for(const [b,q] of OVB)b.quaternion.copy(q);mixer.update(dt);armFix();
+      mesh.updateMatrixWorld(true);overlays(dt);mesh.updateMatrixWorld(true);bones.hand_r.getWorldPosition(hv);rootG.worldToLocal(hv);staffPivot.position.lerp(hv,staffPivot.userData.init?Math.min(1,dt*18):1);staffPivot.userData.init=1;
+      const want=(glowT>0&&base!=='Spell_Simple_Idle_Loop')?.55:.08;tilt+=(want-tilt)*Math.min(1,dt*8);{const swg=staffPivot.userData.swing||[0,0];const fall=dieT>=0?e3(dieT/.6)*1.3:0;staffPivot.rotation.set(tilt+swg[0]+fall,swg[1]*.6,-.12-swg[1]*.9);}if(cheerT>0){cheerT-=dt;if(cheerT<=0&&!dead)to('Idle_Loop',.4);}
       glowT-=dt;glowK+=((glowT>0?1:0)-glowK)*Math.min(1,dt*8);gem.material.opacity=.55+glowK*.45;gem.scale.setScalar(.45+glowK*.55+Math.sin(performance.now()*.012)*.06*glowK);
       flash=Math.max(0,flash-dt*2.5);mat.emissive.setRGB(flash*.38,flash*.04,flash*.04);}};
 }
