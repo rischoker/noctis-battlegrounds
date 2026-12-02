@@ -207,11 +207,10 @@ socket.on('phase',d=>{if(d.rules)H.rules=d.rules;
   if(d.phase==='match'){H.phase='match';showMatch();}});
 socket.on('s',d=>{H.left=d.l;const t=performance.now();for(const [n,x,z,ry,hp,f] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.t=t;}});
 const SHOTS=new Map();const MARKS=[];
-socket.on('p',d=>{SHOTS.set(d.i,{x:d.x,z:d.z,dx:d.dx,dz:d.dz,s:d.s,t:performance.now()});});
-socket.on('x',d=>{SHOTS.delete(d.i);MARKS.push({x:d.x,z:d.z,t:performance.now(),hit:!!d.h,c:'#fff'});});
+socket.on('shot',d=>{SHOTS.set(Math.random(),{x0:d.x0,z0:d.z0,x1:d.x1,z1:d.z1,s:d.s,t:performance.now()});MARKS.push({x:d.x1,z:d.z1,t:performance.now(),hit:!!d.h,c:d.hd?'#ffcf6b':'#fff'});});
 socket.on('k',d=>{H.score=d.score;const a=H.players.get(d.a),v=H.players.get(d.v);if(a&&d.a!==d.v)a.k=(a.k||0)+1;if(v){v.d=(v.d||0)+1;v.alive=false;}
   MARKS.push({x:d.vx,z:d.vz,t:performance.now(),kill:true,c:a?TEAM[a.team].color:'#fff'});
-  const el=document.createElement('div');el.innerHTML=`<span style="color:${a?TEAM[a.team].color:'#fff'}">${esc(a?a.name:'?')}</span> ✦ <span style="color:${v?TEAM[v.team].color:'#fff'}">${esc(v?v.name:'?')}</span>`;$('feedH').prepend(el);setTimeout(()=>el.remove(),6000);while($('feedH').children.length>6)$('feedH').lastChild.remove();
+  const el=document.createElement('div');el.innerHTML=`<span style="color:${a?TEAM[a.team].color:'#fff'}">${esc(a?a.name:'?')}</span> ${d.hd?'<b style="color:#ffcf6b">◎</b>':'✦'} <span style="color:${v?TEAM[v.team].color:'#fff'}">${esc(v?v.name:'?')}</span>`;$('feedH').prepend(el);setTimeout(()=>el.remove(),6000);while($('feedH').children.length>6)$('feedH').lastChild.remove();
   SFX.kill();
   // "kill cam" card on the big screen for multikills and streaks
   if(a&&(d.multi>=2||d.streak===5||d.streak===8)){const t=d.multi>=5?'RAMPAGE':d.multi===4?'MONSTER KILL':d.multi===3?'TRIPLE KILL':d.multi===2?'DOUBLE KILL':d.streak+' IN A ROW';
@@ -250,12 +249,12 @@ function drawMap(now){const g=mg;g.clearRect(0,0,map.width,map.height);
   for(const b of A.BLOCKS){if(b.k==='outer')continue;g.fillStyle=b.k==='core'?'#3a2f5c':b.k==='crate'?'#6b4a33':b.k==='low'?'#5b6670':'#a99f90';g.fillRect(mx(b.x-b.w/2),mz(b.z-b.d/2),b.w*MS,b.d*MS);}
   g.strokeStyle='#ece8e1';g.lineWidth=3;g.strokeRect(mx(-A.W),mz(-A.D),2*A.W*MS,2*A.D*MS);
   // spells in flight
-  for(const [i,s] of SHOTS){const age=(now-s.t)/1000;if(age>1.3){SHOTS.delete(i);continue;}const sp=(H.rules?H.rules.bolt.speed:30);const x=s.x+s.dx*sp*age,z=s.z+s.dz*sp*age;
-    g.strokeStyle=SKC[s.s]||'#fff';g.lineWidth=3;g.beginPath();g.moveTo(mx(x-s.dx*1.6),mz(z-s.dz*1.6));g.lineTo(mx(x),mz(z));g.stroke();}
+  for(const [i,s] of SHOTS){const age=(now-s.t)/1000;if(age>.35){SHOTS.delete(i);continue;}
+    g.strokeStyle=SKC[s.s]||'#fff';g.globalAlpha=1-age/.35;g.lineWidth=3;g.beginPath();g.moveTo(mx(s.x0),mz(s.z0));g.lineTo(mx(s.x1),mz(s.z1));g.stroke();g.globalAlpha=1;}
   // impacts and kills
   for(let i=MARKS.length-1;i>=0;i--){const m=MARKS[i];const age=(now-m.t)/1000;const life=m.kill?2:.4;if(age>life){MARKS.splice(i,1);continue;}
     if(m.kill){g.strokeStyle=m.c;g.globalAlpha=1-age/life;g.lineWidth=4;const r=(.6+age*2)*MS;g.beginPath();g.moveTo(mx(m.x)-r,mz(m.z)-r);g.lineTo(mx(m.x)+r,mz(m.z)+r);g.moveTo(mx(m.x)+r,mz(m.z)-r);g.lineTo(mx(m.x)-r,mz(m.z)+r);g.stroke();g.globalAlpha=1;}
-    else{g.fillStyle=m.hit?'#fff':'#ffffff66';g.beginPath();g.arc(mx(m.x),mz(m.z),(.3+age*2)*MS,0,7);g.fill();}}
+    else{g.fillStyle=m.hit?m.c:'#ffffff66';g.beginPath();g.arc(mx(m.x),mz(m.z),(.3+age*2)*MS,0,7);g.fill();}}
   // wizards (interpolated between 15 Hz snapshots)
   g.font=`700 ${Math.max(14,MS*.85)|0}px "Barlow Condensed",sans-serif`;g.textAlign='center';
   for(const p of H.players.values()){if(!p.alive)continue;const k=clamp((now-(p.t||0))/66,0,1);const x=p.px+(p.x-p.px)*k,z=p.pz+(p.z-p.pz)*k;const col=TEAM[p.team].color;
@@ -270,12 +269,12 @@ setInterval(()=>{if(H.phase==='match')paintSides();},500);
 function fbLine(s){const f=[];
   if(s.acc>=45)f.push('Sharp aim ('+s.acc+'% of spells hit).');else if(s.acc>0&&s.acc<25)f.push('Spells often missed: stop for a moment before casting.');
   if(s.k>=s.d*2&&s.k>=3)f.push('Great survival: many eliminations, few deaths.');else if(s.d>s.k+3)f.push('Fell often: use cover and Blink to escape.');
-  if(s.streak>=4)f.push('Streak of '+s.streak+' eliminations.');if(s.dmg>=600)f.push('Huge damage: '+s.dmg+'.');
+  if(s.hs>=3)f.push(s.hs+' headshots: precise aim.');if(s.streak>=4)f.push('Streak of '+s.streak+' eliminations.');if(s.dmg>=600)f.push('Huge damage: '+s.dmg+'.');
   return f.length?f.join(' '):'Keep practising movement and cover.';}
 function onEnd(r){document.body.classList.add('end');H.phase='end';H.result=r;use3D=true;show('matchUI',false);show('lobbyUI',false);show('bigCount',false);show('endUI');
   $('endTitle').innerHTML=(r.win==='draw'?'DRAW':TEAM[r.win].name+' WINS')+`<small>LUNA ${r.score.A} — ${r.score.B} SOL</small>`;$('endTitle').style.color=r.win==='draw'?'#ece8e1':TEAM[r.win].color;
   const rows=r.stats.slice().sort((a,b)=>b.k-a.k||a.d-b.d);
-  $('table').innerHTML='<tr><th>WIZARD</th><th>TEAM</th><th>K</th><th>D</th><th>DMG</th><th>ACC</th><th>BEST STREAK</th></tr>'+rows.map(s=>`<tr class="${s.n===r.mvp?'mvp':''}"><td style="color:${TEAM[s.team].color}">${esc(s.name)}</td><td>${s.team==='A'?'LUNA':'SOL'}</td><td>${s.k}</td><td>${s.d}</td><td>${s.dmg}</td><td>${s.acc}%</td><td>${s.streak}</td></tr>`).join('');
+  $('table').innerHTML='<tr><th>WIZARD</th><th>TEAM</th><th>K</th><th>D</th><th>DMG</th><th>ACC</th><th>HS</th><th>BEST STREAK</th></tr>'+rows.map(s=>`<tr class="${s.n===r.mvp?'mvp':''}"><td style="color:${TEAM[s.team].color}">${esc(s.name)}</td><td>${s.team==='A'?'LUNA':'SOL'}</td><td>${s.k}</td><td>${s.d}</td><td>${s.dmg}</td><td>${s.acc}%</td><td>${s.hs||0}</td><td>${s.streak}</td></tr>`).join('');
   const mvp=r.stats.find(s=>s.n===r.mvp);let cards='';
   if(mvp)cards+=`<div class="card"><div class="lbl">MVP</div><b style="color:${TEAM[mvp.team].color}">${esc(mvp.name)}</b>${mvp.k} kills · ${mvp.dmg} damage</div>`;
   if(r.potg)cards+=`<div class="card" style="border-color:#b79cff"><div class="lbl">Play of the game</div><b style="color:${TEAM[r.potg.team].color}">${esc(r.potg.name)}</b>${r.potg.multi===2?'Double':r.potg.multi===3?'Triple':r.potg.multi+'×'} kill${r.potg.at!=null?' at '+Math.floor(r.potg.at/60)+':'+String(Math.floor(r.potg.at%60)).padStart(2,'0'):''}</div>`;

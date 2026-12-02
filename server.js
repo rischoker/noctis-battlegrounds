@@ -31,7 +31,7 @@ const io = new Server(server, { transports: ['polling', 'websocket'], pingInterv
 /* ---------------- rules ---------------- */
 const RULES = {
   speed: 6.2, hp: 100,
-  bolt: { dmg: 22, speed: 30, range: 34, cd: 0.33, hitR: 0.62 },
+  bolt: { dmg: 24, head: 55, range: 70, cd: 0.33, maxLag: 0.3 }, // instant-travel spell (like a bullet)
   blink: { dist: 5.5, cd: 5 },
   respawn: 4, protect: 1.6,
   matchSec: 240, killGoal: 25,
@@ -61,7 +61,7 @@ const freeSkin = r => { const used = new Set([...r.players.values()].map(p => p.
 function newPlayer(r, o) {
   return Object.assign({ n: r.nextN++, pid: crypto.randomBytes(8).toString('hex'), name: 'Wizard', skin: 0, team: pickTeam(r), bot: false, sid: null, connected: true,
     x: 0, z: 0, y: 0, vy: 0, ry: 0, hp: RULES.hp, alive: false, moving: false, castT: 0, protT: 0, respawnAt: 0, lastIn: now(), burstT: 0,
-    cdBolt: 0, cdBlink: 0, k: 0, d: 0, dmg: 0, shots: 0, hits: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
+    cdBolt: 0, cdBlink: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, hs: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
 }
 const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, skin: p.skin, team: p.team, bot: p.bot, connected: p.connected }));
 function pushRoster(r) { io.to('room:' + r.code).emit('roster', { players: rosterOf(r), phase: r.phase }); }
@@ -84,7 +84,7 @@ function spawn(r, p) {
 function startMatch(r) {
   r.phase = 'countdown'; r.startsAt = now() + 4; r.proj = []; r.score = { A: 0, B: 0 }; r.feed = []; r.result = null;
   for (const p of r.players.values()) {
-    Object.assign(p, { k: 0, d: 0, dmg: 0, shots: 0, hits: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null, cdBolt: 0, cdBlink: 0 });
+    Object.assign(p, { hs: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null, cdBolt: 0, cdBlink: 0 });
     spawn(r, p); p.protT = 99;
   }
   toRoom(r, 'phase', { phase: 'countdown', in: 4, rules: publicRules() });
@@ -96,7 +96,7 @@ function endMatch(r) {
   r.phase = 'end';
   const list = [...r.players.values()];
   const stats = list.map(p => ({ n: p.n, name: p.name, skin: p.skin, team: p.team, bot: p.bot, k: p.k, d: p.d, dmg: Math.round(p.dmg),
-    acc: p.shots ? Math.round(p.hits / p.shots * 100) : 0, streak: p.bestStreak, multi: p.bestMulti }));
+    acc: p.shots ? Math.round(p.hits / p.shots * 100) : 0, hs: p.hs, streak: p.bestStreak, multi: p.bestMulti }));
   const win = r.score.A > r.score.B ? 'A' : r.score.B > r.score.A ? 'B' : 'draw';
   const score = s => s.k * 100 + s.dmg - s.d * 40;
   const mvp = stats.filter(s => s.k > 0 || s.dmg > 0).sort((a, b) => score(b) - score(a))[0] || null;
@@ -110,23 +110,48 @@ function endMatch(r) {
 }
 
 /* ---------------- combat ---------------- */
-function cast(r, p, dx, dz) {
+// where was this wizard `back` seconds ago? (lag compensation: we hit what the shooter saw)
+function posAt(q, t) {
+  const h = q.hist; if (!h.length) return q;
+  for (let i = h.length - 1; i > 0; i--) {
+    const a = h[i - 1], b = h[i];
+    if (a[0] <= t && t <= b[0]) { const k = (t - a[0]) / Math.max(1e-6, b[0] - a[0]); return { x: a[1] + (b[1] - a[1]) * k, y: a[2] + (b[2] - a[2]) * k, z: a[3] + (b[3] - a[3]) * k }; }
+  }
+  const f = h[0]; return t < f[0] ? { x: f[1], y: f[2], z: f[3] } : q;
+}
+// a spell is a straight line from the caster's chest to the point under the crosshair
+function shoot(r, p, ax, ay, az, lagSec) {
   const t = now();
   if (!p.alive || r.phase !== 'match' || t < p.cdBolt) return;
-  const L = Math.hypot(dx, dz); if (!(L > 1e-3)) return;
-  dx /= L; dz /= L;
+  if (![ax, ay, az].every(Number.isFinite)) return;
+  const ox = p.x, oy = p.y + 1.35, oz = p.z;
+  let dx = ax - ox, dy = ay - oy, dz = az - oz; const L = Math.hypot(dx, dy, dz);
+  if (!(L > 0.3)) { dx = Math.sin(p.ry); dy = 0; dz = Math.cos(p.ry); } else { dx /= L; dy /= L; dz /= L; }
   p.cdBolt = t + RULES.bolt.cd; p.castT = 0.3; p.protT = 0; p.shots++;
   p.ry = Math.atan2(dx, dz);
-  const pr = { i: r.nextP++, o: p.n, team: p.team, skin: p.skin, x: p.x + dx * 0.5, z: p.z + dz * 0.5, dx, dz, left: RULES.bolt.range };
-  r.proj.push(pr);
-  toRoom(r, 'p', { i: pr.i, o: p.n, s: p.skin, x: r2(pr.x), z: r2(pr.z), dx: r2(dx * 1000) / 1000, dz: r2(dz * 1000) / 1000 });
+  const back = t - Math.max(0, Math.min(RULES.bolt.maxLag, lagSec || 0));
+  let tEnd = A.ray3(ox, oy, oz, dx, dy, dz, RULES.bolt.range), hit = null, head = false;
+  for (const q of r.players.values()) {
+    if (!q.alive || q.team === p.team) continue;
+    const at = posAt(q, back);
+    const h = A.hitWizard(ox, oy, oz, dx, dy, dz, tEnd, at.x, at.y || 0, at.z);
+    if (h && h.t < tEnd) { tEnd = h.t; hit = q; head = h.head; }
+  }
+  const ev = { o: p.n, s: p.skin, x0: r2(ox), y0: r2(oy), z0: r2(oz), x1: r2(ox + dx * tEnd), y1: r2(oy + dy * tEnd), z1: r2(oz + dz * tEnd), h: 0 };
+  if (hit) {
+    let dmg = hit.protT > 0 ? 0 : head ? RULES.bolt.head : RULES.bolt.dmg;
+    dmg = Math.min(dmg, hit.hp); hit.hp -= dmg; p.hits++; p.dmg += dmg; if (head) p.hs++;
+    Object.assign(ev, { h: hit.n, hd: head ? 1 : 0, hp: hit.hp });
+    toRoom(r, 'shot', ev);
+    if (hit.hp <= 0) kill(r, p, hit, head);
+  } else toRoom(r, 'shot', ev);
 }
 function blink(r, p, dx, dz) {
   const t = now();
   if (!p.alive || r.phase !== 'match' || t < p.cdBlink) return false;
   p.cdBlink = t + RULES.blink.cd; p.burstT = 0.6; return true;
 }
-function kill(r, killer, victim) {
+function kill(r, killer, victim, head = false) {
   victim.alive = false; victim.d++; victim.streak = 0; victim.respawnAt = now() + RULES.respawn; victim.hp = 0;
   let multi = 1;
   if (killer && killer !== victim) {
@@ -135,39 +160,9 @@ function kill(r, killer, victim) {
     if (multi > killer.bestMulti) { killer.bestMulti = multi; killer.bestMultiAt = Math.round((t - (r.endsAt - RULES.matchSec)) * 10) / 10; }
     r.score[killer.team]++;
   }
-  const ev = { a: killer ? killer.n : 0, v: victim.n, ax: killer ? r2(killer.x) : 0, az: killer ? r2(killer.z) : 0, vx: r2(victim.x), vz: r2(victim.z), multi, streak: killer ? killer.streak : 0, score: r.score };
+  const ev = { a: killer ? killer.n : 0, v: victim.n, hd: head ? 1 : 0, ax: killer ? r2(killer.x) : 0, az: killer ? r2(killer.z) : 0, vx: r2(victim.x), vz: r2(victim.z), multi, streak: killer ? killer.streak : 0, score: r.score };
   toRoom(r, 'k', ev);
   if (r.score.A >= RULES.killGoal || r.score.B >= RULES.killGoal) endMatch(r);
-}
-
-function stepProjectiles(r, dt) {
-  const out = [];
-  for (const pr of r.proj) {
-    const step = Math.min(pr.left, RULES.bolt.speed * dt);
-    const nx = pr.x + pr.dx * step, nz = pr.z + pr.dz * step;
-    let tWall = A.rayT(pr.x, pr.z, nx, nz, 0.1);
-    let hit = null, tHit = tWall;
-    for (const q of r.players.values()) {
-      if (!q.alive || q.team === pr.team || q.y > 1.0) continue; // jumped over it
-      // closest approach of the segment to the wizard
-      const ex = q.x - pr.x, ez = q.z - pr.z; let t = (ex * pr.dx + ez * pr.dz) / step; t = Math.max(0, Math.min(1, t));
-      const cx = pr.x + pr.dx * step * t - q.x, cz = pr.z + pr.dz * step * t - q.z;
-      if (cx * cx + cz * cz < RULES.bolt.hitR * RULES.bolt.hitR && t < tHit) { tHit = t; hit = q; }
-    }
-    const ex = pr.x + pr.dx * step * tHit, ez = pr.z + pr.dz * step * tHit;
-    if (hit) {
-      const owner = [...r.players.values()].find(p => p.n === pr.o);
-      let dmg = hit.protT > 0 ? 0 : RULES.bolt.dmg;
-      dmg = Math.min(dmg, hit.hp); hit.hp -= dmg;
-      if (owner) { owner.hits++; owner.dmg += dmg; }
-      toRoom(r, 'x', { i: pr.i, x: r2(ex), z: r2(ez), h: hit.n, hp: hit.hp });
-      if (hit.hp <= 0) kill(r, owner, hit);
-      continue;
-    }
-    if (tWall < 1 || pr.left - step <= 0) { toRoom(r, 'x', { i: pr.i, x: r2(ex), z: r2(ez), h: 0 }); continue; }
-    pr.x = nx; pr.z = nz; pr.left -= step; out.push(pr);
-  }
-  r.proj = out;
 }
 
 /* ---------------- bots ---------------- */
@@ -189,10 +184,12 @@ function botThink(r, b, dt) {
     const want = td > 14 ? 1 : td < 7 ? -0.6 : 0;
     mx = dx / L * want - dz / L * ai.strafe * 0.8; mz = dz / L * want + dx / L * ai.strafe * 0.8;
     b.ry = Math.atan2(dx, dz);
-    if (ai.react > 0.35 && Math.random() < 0.7) {
+    if (ai.react > 0.35 && Math.random() < 0.3) {
       // lead the target a little, with human-like error
-      const err = (Math.random() - 0.5) * 0.22;
-      const a = Math.atan2(dx, dz) + err; cast(r, b, Math.sin(a), Math.cos(a));
+      const spread = 0.045 + Math.random() * 0.05, dist = Math.max(1, td);
+      const aimY = (target.y || 0) + (Math.random() < 0.25 ? 1.5 : 0.75) + (Math.random() - 0.5) * dist * spread;
+      const side = (Math.random() - 0.5) * 2 * dist * spread;
+      shoot(r, b, target.x - dz / L * side, aimY, target.z + dx / L * side, 0);
     }
   } else {
     ai.react = 0;
@@ -230,7 +227,7 @@ setInterval(() => {
       if (!p.alive && p.respawnAt && t >= p.respawnAt) { p.respawnAt = 0; spawn(r, p); }
       if (p.bot) botThink(r, p, TICK);
     }
-    stepProjectiles(r, TICK);
+    for (const p of r.players.values()) { p.hist.push([t, p.x, p.y || 0, p.z]); if (p.hist.length > 40) p.hist.shift(); }
     for (const p of r.players.values()) if (p.bot) { // bot jumps (visual + can dodge)
       if (p.alive && p.y === 0 && p.ai && p.ai.react > 0 && Math.random() < 0.012) p.vy = 7.4;
       if (p.vy || p.y > 0) { p.vy -= 22 * TICK; p.y = Math.max(0, p.y + p.vy * TICK); if (p.y === 0) p.vy = 0; }
@@ -331,7 +328,8 @@ io.on('connection', socket => {
     me.x = p.x; me.z = p.z; me.y = Math.max(0, Math.min(1.6, Number(d.y) || 0)); me.ry = Number(d.ry) || 0; me.moving = !!d.m;
     if (corr) socket.emit('corr', { x: r2(me.x), z: r2(me.z) });
   });
-  socket.on('cast', d => { if (role === 'phone' && me && d) cast(room, me, Number(d.dx), Number(d.dz)); });
+  socket.on('shoot', d => { if (role === 'phone' && me && d) shoot(room, me, Number(d.x), Number(d.y), Number(d.z), Number(d.lag) / 1000); });
+  socket.on('ping2', (t, ack) => { if (typeof ack === 'function') ack(t); });
   socket.on('blink', (d, ack) => { if (role === 'phone' && me) { const ok = blink(room, me); if (typeof ack === 'function') ack({ ok }); } });
 
   socket.on('disconnect', () => {

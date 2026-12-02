@@ -37,7 +37,8 @@ const H = {
     const p = A.collide({ x: Number(d.x), z: Number(d.z) });
     me.x = p.x; me.z = p.z; me.y = Math.max(0, Math.min(1.6, Number(d.y) || 0)); me.ry = Number(d.ry) || 0; me.moving = !!d.m;
   },
-  cast(d) { if (me && d) cast(r, me, Number(d.dx), Number(d.dz)); },
+  shoot(d) { if (me && d) shoot(r, me, Number(d.x), Number(d.y), Number(d.z), Number(d.lag) / 1000); },
+  ping2(t, ack) { ack && setTimeout(() => ack(t), 0); },
   'host:bot'(d) {
     d = d || {};
     if (d.add) {
@@ -102,6 +103,7 @@ R("ctrl.addEventListener('mousedown',e=>{if(e.button===0){if(document.pointerLoc
 R("addEventListener('mouseup',()=>{if(IN.fireId===null)IN.fire=false;});","addEventListener('mouseup',()=>{IN.mouseDown=false;if(IN.fireId===null)IN.fire=false;});")
 R("addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl)look(e.movementX,e.movementY,true);});","addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl||(IN.mouseDown&&S.phase==='match'))look(e.movementX,e.movementY,true);});")
 R("    if(IN.fire)tryCast();","    if(IN.fire)tryCast();if(IN.keys.ArrowLeft||IN.keys.KeyQ)S.yawT=(S.yawT??S.yaw)+2.4*dt;if(IN.keys.ArrowRight||IN.keys.KeyE)S.yawT=(S.yawT??S.yaw)-2.4*dt;")
+R("const ENT=new Map(); // n -> entity","const ENT=new Map(); // n -> entity\nwindow.__nbg={S,ENT,get BEAMS(){return BEAMS},get camera(){return camera}};")
 open(P('public','practice.html'),'w').write(s)
 # artifact copy: three.js and fonts from CDNs, assets beside the page
 art=s.replace('<link rel="stylesheet" href="vendor/fonts.css">','<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Bebas+Neue&display=swap">')

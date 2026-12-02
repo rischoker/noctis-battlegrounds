@@ -25,8 +25,8 @@
   BLOCKS.push({ x: W + T / 2, z: 0, w: T, d: 2 * D, h: H, k: 'outer' });
 
   const SPAWNS = {
-    A: [[-31, -6], [-31, 0], [-31, 6], [-30, -3], [-30, 3], [-31, -10], [-31, 10], [-29, 0]],
-    B: [[31, 6], [31, 0], [31, -6], [30, 3], [30, -3], [31, 10], [31, -10], [29, 0]],
+    A: [[-29, -5], [-29, 0], [-29, 5], [-28, -2.5], [-28, 2.5], [-29, -11], [-29, 11], [-27.5, 0]],
+    B: [[29, 5], [29, 0], [29, -5], [28, 2.5], [28, -2.5], [29, 11], [29, -11], [27.5, 0]],
   };
   const R = 0.45; // wizard radius
 
@@ -69,6 +69,36 @@
     }
     return best;
   }
-  const API = { W, D, BLOCKS, SPAWNS, R, collide, solidAt, rayT, ZONE: { x: 0, z: 0, r: 6 } };
+  // ---- 3D: spells fly like bullets (straight line, hit where the crosshair points) ----
+  const HB = { r: 0.42, bodyTop: 1.25, headY: 1.5, headR: 0.36 }; // wizard hitbox (feet at y)
+  // ray vs arena (blocks are boxes from the ground up to h, plus the ground plane). Returns distance.
+  function ray3(ox, oy, oz, dx, dy, dz, maxT) {
+    let best = maxT;
+    if (dy < -1e-6) { const t = -oy / dy; if (t >= 0 && t < best) best = t; }
+    for (const b of BLOCKS) {
+      const mn = [b.x - b.w / 2, 0, b.z - b.d / 2], mx = [b.x + b.w / 2, b.h, b.z + b.d / 2], o = [ox, oy, oz], d = [dx, dy, dz];
+      let t0 = 0, t1 = best, ok = true;
+      for (let i = 0; i < 3 && ok; i++) {
+        if (Math.abs(d[i]) < 1e-9) { if (o[i] < mn[i] || o[i] > mx[i]) ok = false; continue; }
+        let a = (mn[i] - o[i]) / d[i], c = (mx[i] - o[i]) / d[i]; if (a > c) [a, c] = [c, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) ok = false;
+      }
+      if (ok && t0 < best) best = t0;
+    }
+    return best;
+  }
+  // ray vs one wizard (body cylinder + head sphere). Returns {t, head} or null.
+  function hitWizard(ox, oy, oz, dx, dy, dz, maxT, px, py, pz) {
+    let best = null;
+    // head sphere
+    { const cx = ox - px, cy = oy - (py + HB.headY), cz = oz - pz; const b = cx * dx + cy * dy + cz * dz, c = cx * cx + cy * cy + cz * cz - HB.headR * HB.headR;
+      const disc = b * b - c; if (disc >= 0) { const t = -b - Math.sqrt(disc); if (t >= 0 && t < maxT) best = { t, head: true }; } }
+    // body cylinder (vertical)
+    { const ex = ox - px, ez = oz - pz; const a = dx * dx + dz * dz, b = ex * dx + ez * dz, c = ex * ex + ez * ez - HB.r * HB.r;
+      if (a > 1e-9) { const disc = b * b - a * c; if (disc >= 0) { const t = (-b - Math.sqrt(disc)) / a; const y = oy + dy * t;
+        if (t >= 0 && t < maxT && y >= py && y <= py + HB.bodyTop && (!best || t < best.t)) best = { t, head: false }; } } }
+    return best;
+  }
+  const API = { W, D, BLOCKS, SPAWNS, R, HB, collide, solidAt, rayT, ray3, hitWizard, ZONE: { x: 0, z: 0, r: 6 } };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.ARENA = API;
 })(typeof self !== 'undefined' ? self : this);
