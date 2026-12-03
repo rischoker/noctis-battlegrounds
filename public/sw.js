@@ -3,7 +3,7 @@
 // Files are cached under their hash: after an update only the changed files are downloaded again.
 const BUILD = '__BUILD__';
 const M = '__MANIFEST__';
-const CACHE = 'nbg-files';
+const CACHE = 'nbg-files2';   // renamed once: drops caches an older worker may have filled with stale copies
 const keyOf = p => p + '?h=' + M[p];
 const norm = p => (p === '/' ? '/index.html' : M[p] ? p : M[p + '.html'] ? p + '.html' : p);
 // the game's installer screen (play.html) downloads the files with a progress bar; the worker only takes over
@@ -28,5 +28,6 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (!M[p]) return;
-  e.respondWith(caches.open(CACHE).then(c => c.match(keyOf(p)).then(hit => hit || fetch(e.request).then(r => { if (r.ok) c.put(keyOf(p), r.clone()); return r; }))));
+  // not stored yet: fetch this exact version (its fingerprint URL), never whatever the browser cache still holds
+  e.respondWith(caches.open(CACHE).then(c => c.match(keyOf(p)).then(hit => hit || fetch(keyOf(p), { cache: 'no-store' }).then(r => { if (r.ok) c.put(keyOf(p), r.clone()); return r; }))));
 });

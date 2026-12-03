@@ -45,7 +45,14 @@ const INSTALL = (() => { const files = Object.keys(MANIFEST).filter(p => PHONE_F
   return JSON.stringify({ build: BUILD, total: files.reduce((a, f) => a + f[2], 0), files }); })();
 app.get('/install.json', (_q, res) => { res.setHeader('Cache-Control', 'no-store'); res.type('json').send(INSTALL); });
 console.log('build', BUILD, Object.keys(MANIFEST).length, 'files');
-// everything else: long cache (the service worker keys it by content hash anyway)
+// the phone's installer downloads through /dl/… so an out-of-date service worker can never answer with an old copy
+app.use('/dl', (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); }, express.static(PUB, { index: false }));
+// everything else: a URL with its fingerprint (?h=…) never changes, so it is cached for good; a plain URL is always
+// re-checked with the server (a cheap 304), so a phone can never mix an old file with a new page
+app.use(express.static(PUB, {
+  extensions: ['html'],
+  setHeaders: (res) => res.setHeader('Cache-Control', res.req && res.req.query && res.req.query.h ? 'public, max-age=31536000, immutable' : 'no-cache'),
+}));
 app.use(express.static(PUB, {
   extensions: ['html'],
   setHeaders: (res, file) => {

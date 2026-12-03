@@ -149,12 +149,22 @@ window.__BOOT=(async()=>{try{
   const reg=await navigator.serviceWorker.register('sw.js');
   if(!navigator.serviceWorker.controller)return;            // first visit: nothing stored yet
   const sb=await fetch('/__swbuild',{cache:'no-store'}).then(r=>r.ok?r.text():'').catch(()=>window.__BUILD);
-  if(sb===window.__BUILD||sessionStorage.getItem('nbg_upd')===window.__BUILD)return;
-  sessionStorage.setItem('nbg_upd',window.__BUILD);          // try once per build, never loop
-  await reg.update().catch(()=>{});
-  await new Promise(res=>{navigator.serviceWorker.addEventListener('controllerchange',res,{once:true});setTimeout(res,6000);});
-  location.reload();await new Promise(()=>{});
+  if(sb===window.__BUILD)return;
+  if(sessionStorage.getItem('nbg_upd')!==window.__BUILD){
+    sessionStorage.setItem('nbg_upd',window.__BUILD);        // try once per build, never loop
+    await reg.update().catch(()=>{});
+    await new Promise(res=>{navigator.serviceWorker.addEventListener('controllerchange',res,{once:true});setTimeout(res,8000);});
+    location.reload();await new Promise(()=>{});}
+  // the stored worker refused to update (seen in installed apps): remove it so this visit loads fresh from the network
+  if(sessionStorage.getItem('nbg_upd2')!==window.__BUILD){sessionStorage.setItem('nbg_upd2',window.__BUILD);await reg.unregister();location.reload();await new Promise(()=>{});}
 }catch(e){}})();
+// never stuck on the loading screen: if the game hasn't started after 20 s (or a file failed), offer a clean reinstall
+window.__repair=async()=>{try{for(const k of await caches.keys())await caches.delete(k);for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();
+  localStorage.removeItem('nbg_installed');sessionStorage.removeItem('nbg_upd');sessionStorage.removeItem('nbg_upd2');}catch(e){}location.reload();};
+function __stuck(){if(window.__GO)return;const t=document.getElementById('loadTxt');if(!t||document.getElementById('fixBtn'))return;
+  t.innerHTML='The game is taking too long to start.<br><button id="fixBtn" class="btn" style="margin-top:12px;font-size:22px" onclick="__repair()">REPAIR &amp; RELOAD</button>';}
+setTimeout(__stuck,20000);
+window.addEventListener('error',e=>{const s=e.target&&e.target.tagName==='SCRIPT';if(s)setTimeout(__stuck,1500);},true);
 </script>
 </head>
 <body>
@@ -253,11 +263,13 @@ function installHint(){return;const el=$('install');const standalone=matchMedia(
   if(installEvt){el.innerHTML='Install the game for faster loading and full screen.<br><button id="instBtn">INSTALL</button>';$('instBtn').onclick=async()=>{installEvt.prompt();installEvt=null;installHint();};}
   else if(/iPhone|iPad/.test(navigator.userAgent))el.textContent='Tip: tap Share → “Add to Home Screen” to play full screen and load faster.';}
 
+window.__GO=1;
 /* ---------- installer: the game lives on the phone; download it once (and only the changed files after an update) ---------- */
+const TYPES={js:'text/javascript',json:'application/json',css:'text/css',webp:'image/webp',png:'image/png',glb:'model/gltf-binary',mp3:'audio/mpeg',woff2:'font/woff2',webmanifest:'application/manifest+json',html:'text/html'};
 async function ensureInstalled(){
   if(window.__BUILD.indexOf('__')===0||!('caches' in window))return;            // practice page / very old browser: just play
   let man;try{man=await (await fetch('/install.json',{cache:'no-store'})).json();}catch(e){return;}   // offline: play from what is installed
-  const c=await caches.open('nbg-files');const key=f=>f[0]+'?h='+f[1];
+  const c=await caches.open('nbg-files2');const key=f=>f[0]+'?h='+f[1];
   const have=await Promise.all(man.files.map(f=>c.match(key(f)).then(r=>!!r).catch(()=>false)));
   const need=man.files.filter((f,i)=>!have[i]);
   const done=()=>{try{localStorage.setItem('nbg_installed',man.build);}catch(e){}};
@@ -285,9 +297,11 @@ async function ensureInstalled(){
       let got=0,files=0;const show=()=>{const k=total?got/total:1;$('instBar').firstElementChild.style.width=(k*100).toFixed(1)+'%';$('instNum').textContent=Math.floor(k*100)+'%';$('instMeta').innerHTML=(first?'Installing… ':'Updating… ')+'<b>'+MB(got)+' / '+MB(total)+'</b> · '+files+'/'+need.length+' files';};
       const q=need.slice();let failed=null;
       const worker=async()=>{while(q.length&&!failed){const f=q.shift();let part=0;
-        try{const r=await fetch(f[0]+'?h='+f[1],{cache:'no-store'});if(!r.ok)throw new Error(r.status);
+        try{const r=await fetch('/dl'+f[0]+'?h='+f[1],{cache:'no-store'});if(!r.ok)throw new Error(r.status);
           const rd=r.body.getReader(),chunks=[];for(;;){const {done:d,value}=await rd.read();if(d)break;chunks.push(value);part+=value.length;got+=value.length;show();}
-          await c.put(key(f),new Response(new Blob(chunks),{headers:{'Content-Type':r.headers.get('Content-Type')||'application/octet-stream'}}));
+          const blob=new Blob(chunks);
+          if(crypto.subtle){const hx=[...new Uint8Array(await crypto.subtle.digest('SHA-1',await blob.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('');if(hx.slice(0,10)!==f[1])throw new Error('stale copy');}
+          await c.put(key(f),new Response(blob,{headers:{'Content-Type':r.headers.get('Content-Type')||TYPES[f[0].split('.').pop()]||'application/octet-stream'}}));
           got+=f[2]-part;files++;show();
         }catch(e){got-=part;failed=e;}}};
       show();await Promise.all([worker(),worker(),worker(),worker()]);
