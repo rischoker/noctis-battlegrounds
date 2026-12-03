@@ -55,6 +55,10 @@ La primera vez, el teléfono muestra la pantalla **INSTALL** (unos 3 MB: persona
 - **First Blood**: Noctis lo anuncia (voz robótica) en el proyector y en el teléfono de quien hizo la primera baja.
 - **Sacar jugadores**: en el lobby del proyector, ✕ junto al nombre; un segundo toque (KICK?) confirma. El teléfono vuelve a la pantalla de entrada y no se reconecta solo.
 
+## Líneas de voz automáticas (estilo Overwatch)
+Cada mago tiene una voz (Liam, Charlie, Jessica o Laura, ElevenLabs `eleven_v4`) que se elige en el lobby (fila VOICE). Durante la partida el servidor dispara 20 frases cortas según lo que pasa: saludo al empezar, «Got one!» al eliminar, «Nice shot!» de un compañero cercano, «I need help!» con poca vida, «Behind you!» / «Watch out!» si atacan a un aliado cerca, «Thanks!» al ser salvado, «I'm back!» al reaparecer, frases de bandera/colina y «Good game!» al final. Hay enfriamiento por jugador (7 s) y por sala para que no se pisen; los bots hablan menos.
+En el teléfono suena la voz propia y la de magos a menos de 30 m (con volumen por distancia y paneo), con un globo de texto sobre la cabeza. En el proyector solo aparece el globo en el mapa (sin audio). Los cortes de cada toma están en `tools/voicelines.txt`; los archivos en `public/sfx/vl/v0..v3/`.
+
 ## Voz de Noctis (ElevenLabs · Cassius)
 
 1. Descarga la toma completa de las 20 frases (en el orden de `tools/noctis_voice.py`).

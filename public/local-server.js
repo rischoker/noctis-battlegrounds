@@ -82,9 +82,9 @@ const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, 
   ready: p.bot ? true : !!p.ready, rank: p.bot ? p.rank : undefined, medal: p.medal || 0 }));
 const notReady = r => humans(r).filter(p => p.connected && !p.ready).length;
 // character: 0 mage, 1 monk, 2 necromancer · hair style 0-5 · hair colour 0-7 · skin tone 0-5
-const cleanLook = l => { l = l || {}; const i = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v) || 0))); return { c: i(l.c, 2), h: i(l.h, 5), hc: i(l.hc, 7), st: i(l.st, 5) }; };
+const cleanLook = l => { l = l || {}; const i = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v) || 0))); return { c: i(l.c, 2), h: i(l.h, 5), hc: i(l.hc, 7), st: i(l.st, 5), o: i(l.o, 3) }; };
 const cleanMedal = v => Math.max(0, Math.min(7, Math.floor(Number(v) || 0)));
-const randLook = () => ({ c: Math.floor(Math.random() * 3), h: Math.floor(Math.random() * 6), hc: Math.floor(Math.random() * 8), st: Math.floor(Math.random() * 6) });
+const randLook = () => ({ c: Math.floor(Math.random() * 3), h: Math.floor(Math.random() * 6), hc: Math.floor(Math.random() * 8), st: Math.floor(Math.random() * 6), o: Math.floor(Math.random() * 4) });
 function pushRoster(r) { BUS('roster', { players: rosterOf(r), phase: r.phase, cfg: cfgOf(r) }); }
 const toRoom = (r, ev, d) => BUS(ev, d);
 const toPlayer = (p, ev, d) => { if (p.sid) BUS(ev, d); };
@@ -101,7 +101,8 @@ function spawn(r, p) {
   p.x = best[0]; p.z = best[1];
   p.ry = ffa ? Math.atan2(-p.x, -p.z) : p.team === 'A' ? Math.PI / 2 : -Math.PI / 2;
   p.hp = RULES.hp; p.y = M.groundAt(p.x, p.z, 0.2); p.vy = 0; p.onGround = true; p.air = false; p.crouch = false; p.alive = true; p.hist = [];
-  if (p.ai) p.ai.path = []; p.protT = RULES.protect; p.lastIn = now(); p.burstT = 0.5;
+  if (p.ai) p.ai.path = []; p.protT = RULES.protect; p.lastIn = now(); p.burstT = 0.5; p.lowSaid = false;
+  if (r.phase === 'match' && p.d > 0 && Math.random() < 0.6) vl(r, p, ['back', 'again']);
   toPlayer(p, 'spawn', { x: p.x, z: p.z, y: p.y, ry: p.ry, hp: p.hp });
 }
 
@@ -157,6 +158,9 @@ function endMatch(r) {
     BUS('learn', { [r.mapId]: learnOf(r.mapId) });
   }
   toRoom(r, 'end', r.result);
+  // each phone says its own goodbye on the results screen
+  for (const p of r.players.values()) if (!p.bot) { const won = ffa ? r.result.winner === p.n : win === p.team;
+    vl(r, p, win === 'draw' ? 'gg' : won ? ['wedidit', 'gg'] : ['gg', 'nexttime'], { end: true }); }
   for (const p of list) p.alive = false;
 }
 
@@ -183,6 +187,17 @@ function playOfMatch(r) {
     name: p ? p.name : '', skin: p ? p.skin : 0, team: p ? p.team : 'A',
   };
 }
+
+/* ---------------- voice lines: short English call-outs the wizards say by themselves ---------------- */
+// one line per wizard every 7 s and never two at the same moment; bots talk a bit less than students
+function vl(r, p, keys, opt = {}) {
+  if (!p || (r.phase !== 'match' && !opt.end)) return;
+  const t = now();
+  if (!opt.end) { if ((p.vlT || 0) > t || (r.vlT || 0) > t) return; if (p.bot && !opt.must && Math.random() < 0.45) return; p.vlT = t + 7; r.vlT = t + 1.1; }
+  const k = Array.isArray(keys) ? keys[Math.floor(Math.random() * keys.length)] : keys;
+  toRoom(r, 'vl', { n: p.n, k, o: (p.look && p.look.o) | 0, e: opt.end ? 1 : 0 });
+}
+const mateNear = (r, p, d, not) => [...r.players.values()].filter(q => q !== p && q !== not && q.alive && !isEnemy(r, p, q) && Math.hypot(q.x - p.x, q.z - p.z) < d)[0];
 
 /* ---------------- combat ---------------- */
 // where was this wizard `back` seconds ago? (lag compensation: we hit what the shooter saw)
@@ -220,6 +235,12 @@ function shoot(r, p, ax, ay, az, lagSec) {
     if (hit.protT > 0) Object.assign(ev, { h: hit.n, pr: 1, hp: hit.hp });
     else {
       const dmg = Math.min(head ? RULES.bolt.head : RULES.bolt.dmg, hit.hp); hit.hp -= dmg; p.hits++; p.dmg += dmg; if (head) p.hs++;
+      hit.lastHitBy = p.n; hit.lastHitT = t;
+      if (hit.hp > 0 && hit.hp < 35 && !hit.lowSaid) { hit.lowSaid = true; vl(r, hit, ['needhelp', 'hurt'], { must: true }); }
+      else if (hit.hp > 0) {
+        let a = Math.atan2(p.x - hit.x, p.z - hit.z) - hit.ry; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+        const m = mateNear(r, hit, 14); if (m) vl(r, m, a > 2.0 ? 'behind' : 'watchout');
+      }
       Object.assign(ev, { h: hit.n, hd: head ? 1 : 0, hp: hit.hp });
     }
     toRoom(r, 'shot', ev); if (r.rec) r.rec.s.push(Object.assign({ t }, ev));
@@ -250,6 +271,13 @@ function kill(r, killer, victim, head = false) {
     multi, streak: killer ? killer.streak : 0, k: killer ? killer.k : 0, score: r.score, rs: victim.respawnAt ? m.respawn : 0 };
   if (killer && killer !== victim && !r.firstBlood) { r.firstBlood = true; ev.fb = 1; }
   if (r.rec) r.rec.k.push({ t, a: ev.a, v: ev.v, hd: ev.hd });
+  if (killer && killer !== victim) {
+    // a teammate this enemy was hurting says thanks; otherwise the killer (or a teammate nearby) comments
+    const saved = [...r.players.values()].find(q => q !== killer && q.alive && !isEnemy(r, killer, q) && q.lastHitBy === victim.n && t - (q.lastHitT || 0) < 4);
+    if (saved) vl(r, saved, ['thanks', 'thankyou'], { must: true });
+    else if (multi >= 2) vl(r, killer, ['onfire', 'whosnext']);
+    else { const m = Math.random() < 0.35 && mateNear(r, killer, 14, victim); if (m) vl(r, m, 'niceshot'); else vl(r, killer, 'gotone'); }
+  }
   // the bots remember: dangerous spots (deaths) and strong spots (where kills come from)
   learnAdd(r, 'd', victim.x, victim.z); if (killer && killer !== victim) learnAdd(r, 'k', killer.x, killer.z);
   if (killer && killer.bot && killer !== victim && victim.ai) victim.ai.hurtBy = killer.n;
@@ -275,7 +303,7 @@ function tickObjectives(r, t) {
     for (const p of r.players.values()) if (p.alive && Math.hypot(p.x - Z.x, p.z - Z.z) < Z.r && Math.abs((p.y || 0) - Z.y) < 1.6) inside[p.team].push(p);
     const a = inside.A.length, b = inside.B.length, o = a && !b ? 'A' : b && !a ? 'B' : '', c = a && b ? 1 : 0;
     if (o !== r.hill.o || c !== r.hill.c) {
-      if (o && o !== r.hill.o) { r.hill.acc = 0; toRoom(r, 'obj', { e: 'hill', t: o }); }
+      if (o && o !== r.hill.o) { r.hill.acc = 0; toRoom(r, 'obj', { e: 'hill', t: o }); vl(r, inside[o][0], 'onpoint', { must: true }); }
       else if (c && !r.hill.c) toRoom(r, 'obj', { e: 'contest' });
       r.hill.o = o; r.hill.c = c;
     }
@@ -296,7 +324,7 @@ function tickObjectives(r, t) {
         const mine = r.flags[c.team];
         if (mine.st === 0 && Math.hypot(c.x - mine.hx, c.z - mine.hz) < 1.9 && Math.abs((c.y || 0) - mine.hy) < 1.8) {
           r.score[c.team]++; c.caps++; flagHome(r, T); if (r.rec) (r.rec.c || (r.rec.c = [])).push({ t, n: c.n });
-          toRoom(r, 'obj', { e: 'cap', t: T, n: c.n, score: r.score });
+          toRoom(r, 'obj', { e: 'cap', t: T, n: c.n, score: r.score }); c.vlT = 0; vl(r, c, 'point', { must: true });
           if (r.score[c.team] >= m.goal) return endMatch(r);
         }
         continue;
@@ -306,7 +334,7 @@ function tickObjectives(r, t) {
         if (!p.alive || Math.hypot(p.x - f.x, p.z - f.z) > 1.4 || Math.abs((p.y || 0) - f.y) > 1.8) continue;
         if (p.team !== T) {
           if ([...Object.values(r.flags)].some(g => g.st === 1 && g.c === p.n)) continue;
-          f.st = 1; f.c = p.n; p.protT = 0; toRoom(r, 'obj', { e: 'take', t: T, n: p.n }); break;
+          f.st = 1; f.c = p.n; p.protT = 0; toRoom(r, 'obj', { e: 'take', t: T, n: p.n }); vl(r, p, 'gotit', { must: true }); break;
         } else if (f.st === 2) { flagHome(r, T); toRoom(r, 'obj', { e: 'return', t: T, n: p.n }); break; }
       }
     }
@@ -459,6 +487,8 @@ function roomTick(r, t) {
   if (r.phase === 'countdown' && t >= r.startsAt) {
     const m = MODE(r);
     r.phase = 'match'; r.endsAt = t + m.sec; r.matchT0 = t;
+    { const ps = [...r.players.values()].sort((a, b) => (a.bot - b.bot) || Math.random() - 0.5); if (ps[0]) vl(r, ps[0], 'hello', { must: true });
+      if (ps[1]) setTimeout(() => { if (r.phase === 'match') { r.vlT = 0; vl(r, ps[1], 'letsgo', { must: true }); } }, 1500); }
     for (const p of r.players.values()) p.protT = RULES.protect;
     toRoom(r, 'phase', { phase: 'match', left: m.sec, rules: publicRules(r), cfg: cfgOf(r) });
   }

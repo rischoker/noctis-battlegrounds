@@ -451,6 +451,8 @@ socket.on('k',d=>{if(d.score)H.score=d.score;const a=H.players.get(d.a),v=H.play
     $('kcT').textContent=t;$('kcT').style.color=pcol(a);$('kcS').textContent=a.name.toUpperCase()+(mk&&st?' · '+(st==='spree'?'KILLING SPREE':'GODLIKE'):'');$('killcam').classList.add('on');clearTimeout(H.kcT);H.kcT=setTimeout(()=>$('killcam').classList.remove('on'),2200);
     const now=performance.now();if(now>calloutBusy){const ok=callout(key);if(ok){calloutBusy=now+1400;if(mk&&st)setTimeout(()=>callout(st),1300);}else SFX.multi();}}
   paintSides();});
+const VLTXT={hello:'Hello, everyone!',letsgo:"Let's do this!",gotone:'Got one!',niceshot:'Nice shot!',onfire:"I'm on fire!",whosnext:"Who's next?",needhelp:'I need help!',hurt:"I'm hurt!",thanks:'Thanks!',thankyou:'Thank you so much!',back:"I'm back!",again:'Here I go again!',watchout:'Watch out!',behind:'Behind you!',gotit:"I've got it!",point:'Point for us!',onpoint:'On the point!',wedidit:'We did it!',gg:'Good game!',nexttime:'Next time!'};
+socket.on('vl',d=>{const p=H.players.get(d.n),t=VLTXT[d.k];if(p&&t){p.say={t,at:performance.now()};window.__say=(p.name||'')+': '+t;}});
 socket.on('obj',d=>{const who=(H.players.get(d.n)||{}).name||'';const T=d.t,other=T==='A'?'B':'A';
   const card=(t,s,c)=>{$('kcT').textContent=t;$('kcT').style.color=c;$('kcS').textContent=s;$('killcam').classList.add('on');clearTimeout(H.kcT);H.kcT=setTimeout(()=>$('killcam').classList.remove('on'),2000);};
   if(d.e==='take'){card('GRIMOIRE STOLEN',who.toUpperCase()+' · '+TEAM[other].short,TEAM[other].color);SFX.alarm();}
@@ -542,7 +544,10 @@ function drawMap(now){const g=mg;g.clearRect(0,0,map.width,map.height);
     g.fillStyle=col;g.strokeStyle='#0f1923';g.lineWidth=3;g.beginPath();g.arc(mx(x),mz(z),.75*MS,0,7);g.fill();g.stroke();
     g.fillStyle=SKC[p.skin];g.beginPath();g.arc(mx(x),mz(z),.32*MS,0,7);g.fill();
     if(p.prot){g.strokeStyle='#2ee6d6';g.lineWidth=2;g.setLineDash([4,4]);g.beginPath();g.arc(mx(x),mz(z),1.25*MS,0,7);g.stroke();g.setLineDash([]);}   // spawn protection
-    g.fillStyle='#ece8e1';g.fillText(p.name.toUpperCase(),mx(x),mz(z)-1.2*MS);}
+    g.fillStyle='#ece8e1';g.fillText(p.name.toUpperCase(),mx(x),mz(z)-1.2*MS);
+    if(p.say){const a=(now-p.say.at)/1000;if(a>2.6)p.say=null;else{const f0=g.font;g.font=`700 ${Math.max(18,MS*1.15)|0}px "Barlow Condensed",sans-serif`;const al=Math.min(1,a*8,(2.6-a)*3),w=g.measureText(p.say.t).width+MS*1.1,h=Math.max(24,MS*1.6),bx=mx(x),by=mz(z)-3*MS-Math.min(1,a*6)*MS*.3;
+      g.globalAlpha=al;g.fillStyle='#ece8e1';g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.roundRect(bx-w/2,by-h*.78,w,h,h/2);g.fill();g.stroke();
+      g.beginPath();g.moveTo(bx-MS*.25,by+h*.22);g.lineTo(bx,by+h*.22+MS*.35);g.lineTo(bx+MS*.25,by+h*.22);g.fill();g.fillStyle='#0f1923';g.fillText(p.say.t,bx,by);g.globalAlpha=1;g.font=f0;}}}
   // timer + mode status
   const m=H.cfg.mode;let sub='FIRST TO '+((H.rules&&H.rules.goal)||25);
   if(m==='koth')sub=o.c?'HILL CONTESTED':o.h?'HILL · '+TEAM[o.h].short:'HILL NEUTRAL';

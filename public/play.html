@@ -104,6 +104,12 @@ body.wiz .hairrow{visibility:hidden}
 #cross.lock{--c:#ff4655;transform:scale(.8)}#cross.lock .d{box-shadow:0 0 0 1.5px #0f1923cc,0 0 10px #ff4655}
 #hitm.head{border-color:#ffcf6b;box-shadow:0 0 12px #ffcf6b;width:52px;height:52px;margin:-26px 0 0 -26px}
 #cross.headlock .d{background:#ffcf6b}
+/* voice-line speech bubbles */
+#bubbles{position:fixed;inset:0;pointer-events:none;z-index:3}
+.vb{position:absolute;left:0;top:0;font-weight:700;font-size:15px;color:#0f1923;background:#ece8e1;padding:4px 10px;border-radius:12px;white-space:nowrap;transform:translate(-50%,-100%);animation:vbIn .25s ease both;box-shadow:0 4px 14px #0006}
+.vb:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#ece8e1;border-bottom:0}
+.vb.me{left:50%!important;top:auto!important;bottom:118px;transform:translateX(-50%)!important;background:#ffcf6b}.vb.me:after{border-top-color:#ffcf6b}
+@keyframes vbIn{from{opacity:0;margin-top:8px}to{opacity:1;margin-top:0}}
 #protTag{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-family:var(--head);font-size:20px;letter-spacing:.08em;color:#2ee6d6;background:#0f1923b0;padding:3px 12px;border:1px solid #2ee6d680}
 #hitm{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;opacity:0;transition:opacity .2s;border:2px solid #fff;transform:rotate(45deg);border-radius:2px}
 #vign{position:absolute;inset:0;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 55%,rgba(255,40,60,.55) 100%)}
@@ -217,6 +223,7 @@ window.addEventListener('error',e=>{const s=e.target&&e.target.tagName==='SCRIPT
   <div class="robes hairrow"><button class="arrow" data-lk="h-">◀</button><div class="pick"><small>HAIR</small><span id="pkH">Short</span></div><button class="arrow" data-lk="h+">▶</button></div>
   <div class="hairrow" id="hairCols"></div>
   <div class="swrow"><small>SKIN</small><div id="skinCols"></div></div>
+  <div class="robes"><button class="arrow" data-lk="o-">◀</button><div class="pick"><small>VOICE</small><span id="pkO">Liam</span></div><button class="arrow" data-lk="o+">▶</button></div>
   <div class="robes"><button class="arrow" id="prev">◀</button><div class="pick"><small>ROBE · SPELL</small><span id="robeName">Emerald</span></div><button class="arrow" id="next">▶</button></div>
   <button class="btn rdy" id="readyBtn">READY</button>
   <div id="lobbyMsg">Waiting for the host to start…</div>
@@ -227,7 +234,7 @@ window.addEventListener('error',e=>{const s=e.target&&e.target.tagName==='SCRIPT
   <div id="score"><span id="sA">0</span><span id="timer">4:00</span><span id="sB">0</span></div>
   <div id="objbar"></div><div id="feed"></div>
   <div id="hpwrap"><div class="lbl">Health</div><div id="hpnum">100</div><div id="hpbar"><i></i></div></div>
-  <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div><div id="hitm"></div><div id="protTag" class="hidden">🛡 SPAWN PROTECTION · ends when you cast</div><div id="vign"></div>
+  <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div><div id="hitm"></div><div id="bubbles"></div><div id="protTag" class="hidden">🛡 SPAWN PROTECTION · ends when you cast</div><div id="vign"></div>
   <div id="banner"></div><div id="center"></div>
 </div>
 <div id="ctrl" class="hidden">
@@ -613,13 +620,31 @@ function readyUI(){for(const id of ['readyBtn','readyBtn2']){const b=$(id);b.cla
   if(lobbyWiz&&lobbyWiz.pose&&(S.phase==='lobby'||S.phase==='end'))lobbyWiz.pose(S.ready?'ready':S.phase==='end'?(S.endPose||null):null);updateLobbyUI();}
 for(const id of ['readyBtn','readyBtn2'])$(id).onclick=()=>{S.ready=!S.ready;socket.emit('ready',S.ready);readyUI();if(S.ready)SFX.respawn();};
 $('volBtn').onclick=()=>{ac();const p=$('volPanel');if(p.classList.toggle('hidden'))return;volPanel([['sfx','Effects'],['voice','Voices']]);};
+const VLTXT={hello:'Hello, everyone!',letsgo:"Let's do this!",gotone:'Got one!',niceshot:'Nice shot!',onfire:"I'm on fire!",whosnext:"Who's next?",needhelp:'I need help!',hurt:"I'm hurt!",thanks:'Thanks!',thankyou:'Thank you so much!',back:"I'm back!",again:'Here I go again!',watchout:'Watch out!',behind:'Behind you!',gotit:"I've got it!",point:'Point for us!',onpoint:'On the point!',wedidit:'We did it!',gg:'Good game!',nexttime:'Next time!'};
+/* ---------- automatic voice lines (heard near the speaker, with a speech bubble) ---------- */
+const VOICES=['Liam','Charlie','Jessica','Laura'];const VLB=new Map();
+if(S.look.o==null){S.look.o=Math.floor(Math.random()*4);try{localStorage.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}}
+function vlBuf(o,k){const key=o+'/'+k;if(!VLB.has(key)){const a=ac();VLB.set(key,a?fetch('sfx/vl/v'+o+'/'+k+'.mp3').then(r=>r.arrayBuffer()).then(b=>a.decodeAudioData(b)).catch(()=>null):Promise.resolve(null));}return VLB.get(key);}
+async function playVL(o,k,v,at){const a=ac();const b=await vlBuf(o,k);if(!a||!b)return;const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=v;s.connect(g);let out=g;
+  if(at&&a.createStereoPanner&&S.pos){let ang=Math.atan2(at[0]-S.pos.x,at[1]-S.pos.z)-S.yaw;ang=Math.atan2(Math.sin(ang),Math.cos(ang));const p=a.createStereoPanner();p.pan.value=clamp(-Math.sin(ang),-1,1)*.7;g.connect(p);out=p;}
+  out.connect(bus('voice'));s.start();}
+const BUB=[];
+function bubble(n,txt){const el=document.createElement('div');el.className='vb'+(n===S.n?' me':'');el.textContent=txt;$('bubbles').appendChild(el);const b={n,el,t:performance.now()};BUB.push(b);
+  setTimeout(()=>{el.remove();BUB.splice(BUB.indexOf(b),1);},2600);}
+const _bv=new THREE.Vector3();
+function placeBubbles(){for(const b of BUB){if(b.n===S.n)continue;const e=ENT.get(b.n);if(!e||!e.g.visible){b.el.style.display='none';continue;}
+  _bv.copy(e.g.position);_bv.y+=2.6;_bv.project(camera);if(_bv.z>1){b.el.style.display='none';continue;}b.el.style.display='';b.el.style.left=((_bv.x*.5+.5)*innerWidth)+'px';b.el.style.top=((-_bv.y*.5+.5)*innerHeight)+'px';}}
+socket.on('vl',d=>{if(d.e&&d.n!==S.n)return;const txt=VLTXT[d.k];if(!txt)return;
+  if(d.n===S.n){playVL(d.o,d.k,.85);bubble(d.n,txt);return;}
+  const e=ENT.get(d.n);if(!e||!S.pos)return;const dist=Math.hypot(e.x-S.pos.x,e.z-S.pos.z);if(dist>30)return;
+  playVL(d.o,d.k,.75*Math.pow(1-dist/30,1.2),[e.x,e.z]);bubble(d.n,txt);});
 function updateLobbyUI(){$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · EVERY WIZARD FOR HIMSELF':TEAM[S.team].name;$('myname').textContent=S.name.toUpperCase();$('robeName').textContent=SKINS[S.skin].name+' · '+SKINS[S.skin].spellName;medalUI();
   $('lobbyMsg').textContent=S.ready?'Ready! The host starts when everyone is ready.':'Pick your wizard, then press READY.';
-  const L=S.look;$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));[...$('skinCols').children].forEach((el,i)=>el.classList.toggle('on',i===(L.st|0)));}
+  const L=S.look;$('pkO').textContent=VOICES[L.o|0];$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));[...$('skinCols').children].forEach((el,i)=>el.classList.toggle('on',i===(L.st|0)));}
 // character, hair style and hair colour (kept on the phone for next time)
 $('hairCols').innerHTML=HAIR_COLORS.map(([n,c])=>`<i title="${n}" style="background:#${c.toString(16).padStart(6,'0')}"></i>`).join('');
 function setLook(ch){Object.assign(S.look,ch,{v:2});try{localStorage.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}socket.emit('look',S.look);setLobbyWizard(S.skin,S.team);updateLobbyUI();}
-document.querySelectorAll('[data-lk]').forEach(b=>b.onclick=()=>{const k=b.dataset.lk[0],d=b.dataset.lk[1]==='+'?1:-1;const n=k==='c'?CHARS.length:HAIR_STYLES.length;setLook({[k]:(S.look[k]+d+n)%n});});
+document.querySelectorAll('[data-lk]').forEach(b=>b.onclick=()=>{const k=b.dataset.lk[0],d=b.dataset.lk[1]==='+'?1:-1;const n=k==='c'?CHARS.length:k==='o'?4:HAIR_STYLES.length;setLook({[k]:((S.look[k]|0)+d+n)%n});if(k==='o')playVL(S.look.o,'hello',.9);});
 [...$('hairCols').children].forEach((el,i)=>el.onclick=()=>setLook({hc:i}));
 // skin swatches: the painted skin tinted by each tone
 $('skinCols').innerHTML=SKIN_TONES.map(([n,c])=>{const k=new THREE.Color(0xf7dccb).multiply(new THREE.Color(c));return `<i title="${n}" style="background:#${k.getHexString()}"></i>`;}).join('');
@@ -773,7 +798,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
   else if(S.phase==='match'){ // death cam: orbit the wizard who got you
     const k=ENT.get(S.killer);const tx=k?k.x:S.pos.x,tz=k?k.z:S.pos.z;const a=now*.4;const ty=k?(k.y||0):S.y;camPos.set(tx+Math.sin(a)*6,ty+4,tz+Math.cos(a)*6);camera.position.lerp(camPos,Math.min(1,dt*3));camera.lookAt(tx,ty+1,tz);
     const left=Math.max(0,Math.ceil(S.deadUntil-now));$('deadT').textContent=!S.deadUntil?'Spectating · back next round':left>0?'Respawn in '+left:'Respawning…';}
-  renderer.render(scene,camera);}
+  placeBubbles();renderer.render(scene,camera);}
 frame();
 </script>
 </body>
