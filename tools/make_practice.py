@@ -74,7 +74,7 @@ R('<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-ico
 R('<title>Noctis Battlegrounds</title>','<title>Noctis Battlegrounds · Practice</title>')
 R('<script src="/socket.io/socket.io.js"></script>\n','')
 R("import {loadKit,V,C,clamp} from './lib/kit.js';","import {loadKit,V,C,clamp} from './lib/kit.js';\nimport {createLocalSocket} from './local-server.js';")
-R("if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});\nlet installEvt=null;","let installEvt=null;")
+# (the service worker is registered by the boot script, which skips itself outside the real server)
 R("function installHint(){","function installHint(){return;")
 R("const socket=io({transports:['polling','websocket']});","const socket=createLocalSocket();")
 R('<div class="lbl">Room code</div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters">','<div class="lbl">Practice arena · keyboard &amp; mouse</div><input id="code" type="hidden" value="PRAC">')
@@ -82,7 +82,9 @@ R("$('code').value=(qs.get('r')||localStorage.getItem('nbg_code')||'').toUpperCa
   "let saved='';try{saved=localStorage.getItem('nbg_name')||'';}catch(e){}$('name').value=saved||'Leo';$('code').value='PRAC';")
 R("localStorage.setItem('nbg_code',code);localStorage.setItem('nbg_name',name);localStorage.setItem('nbg_pid_'+code,res.pid);","try{localStorage.setItem('nbg_name',name);}catch(e){}")
 R("const pid=localStorage.getItem('nbg_pid_'+code);","const pid=null;")
-R("socket.on('connect',()=>{if(S.code&&S.phase!=='join')doJoin(true);});","")
+R("socket.on('connect',()=>{if(S.code&&S.phase!=='join')doJoin(true);else if(AUTO&&AUTO===$('code').value.trim().toUpperCase()&&$('name').value.trim()){S.code=AUTO;doJoin(true);}});","")
+R("const AUTO=sessionStorage.getItem('nbg_live');","const AUTO=null;")
+R("sessionStorage.setItem('nbg_live',code);","")
 R('<div id="lobbyMsg">Waiting for the host to start…</div>',
 '''<div class="botrow"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
   <span class="lbl" style="margin-left:14px">Enemies</span><button class="arrow sm" data-b="B-">−</button><b id="nB">0</b><button class="arrow sm" data-b="B+">+</button></div>

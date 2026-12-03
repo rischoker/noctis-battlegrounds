@@ -114,6 +114,21 @@ body.playing #quit{display:block}
 #wm{position:fixed;z-index:29;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(5px + env(safe-area-inset-bottom,0px));font-size:11px;font-weight:700;color:#fff;opacity:.38;pointer-events:none;letter-spacing:.02em;text-shadow:0 1px 2px #000;font-family:'Barlow Condensed',sans-serif}
 body.playing #arcadeBtn,body.playing #wm{display:none}
 </style>
+<script>
+// build check: if this page is newer than the files stored on the device, refresh them first (one quick reload)
+window.__BUILD='__BUILD__';
+window.__BOOT=(async()=>{try{
+  if(!('serviceWorker' in navigator)||window.__BUILD.indexOf('__')===0)return;
+  const reg=await navigator.serviceWorker.register('sw.js');
+  if(!navigator.serviceWorker.controller)return;            // first visit: nothing stored yet
+  const sb=await fetch('/__swbuild',{cache:'no-store'}).then(r=>r.ok?r.text():'').catch(()=>window.__BUILD);
+  if(sb===window.__BUILD||sessionStorage.getItem('nbg_upd')===window.__BUILD)return;
+  sessionStorage.setItem('nbg_upd',window.__BUILD);          // try once per build, never loop
+  await reg.update().catch(()=>{});
+  await new Promise(res=>{navigator.serviceWorker.addEventListener('controllerchange',res,{once:true});setTimeout(res,6000);});
+  location.reload();await new Promise(()=>{});
+}catch(e){}})();
+</script>
 </head>
 <body>
 <a id="arcadeBtn" href="https://rischoker-arcade.onrender.com/">⟵ ARCADE</a>
@@ -188,6 +203,7 @@ const TEAM={A:{name:'ORDER OF ILLUMINATION',short:'ILLUMINATION',color:'#2ee6d6'
 const MODE_NAMES={tdm:'TEAM DEATHMATCH',ctf:'CAPTURE THE GRIMOIRE',koth:'KING OF THE HILL',elim:'ELIMINATION',ffa:'FREE FOR ALL'};
 
 /* ---------- service worker: keeps models and textures on the phone ---------- */
+
 let installEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;installHint();});
 function installHint(){return;const el=$('install');const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;if(standalone){el.textContent='';return;}
   if(installEvt){el.innerHTML='Install the game for faster loading and full screen.<br><button id="instBtn">INSTALL</button>';$('instBtn').onclick=async()=>{installEvt.prompt();installEvt=null;installHint();};}
@@ -227,6 +243,7 @@ const MULTI_TXT=m=>m>=5?'RAMPAGE':m===4?'ULTRA KILL':m===3?'TRIPLE KILL':m===2?'
 // kills in a row without dying
 const STREAK_TXT=s=>s===5?{key:'spree',txt:'KILLING SPREE'}:s===8||(s>8&&s%4===0)?{key:'godlike',txt:'GODLIKE'}:null;
 /* ---------- load assets ---------- */
+await window.__BOOT;
 const KIT=await loadKit({},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';window.hubMsg&&hubMsg({type:'arcade:progress',value:k});});window.hubMsg&&hubMsg({type:'arcade:ready'});
 const {makeWizard,makeAvatar,SKINS,TEX_GLOW,HAIR_COLORS,HAIR_STYLES,SKIN_TONES,CHARS}=KIT;
 show('loading',false);
@@ -350,15 +367,26 @@ const socket=createLocalSocket();
 const qs=new URLSearchParams(location.search);
 let saved='';try{saved=localStorage.getItem('nbg_name')||'';}catch(e){}$('name').value=saved||'Leo';$('code').value='PRAC';
 show('join');S.phase='join';
+// a reload in the middle of a session (refresh, new version) rejoins automatically, straight into the running match
+const AUTO=null;let rejoinTries=0;
 function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name=$('name').value.trim();if(!code||!name){if(!auto)$('err').textContent='Write the code and your name.';return;}
   ac();loadAnnouncer();const pid=null;
-  socket.emit('join',{code,name,pid,look:S.look},res=>{if(!res||!res.ok){$('err').textContent=res?res.error:'No connection';return;}
+  socket.emit('join',{code,name,pid,look:S.look},res=>{if(!res||!res.ok){
+      // the server may have restarted with a new version: wait for the big screen to open the room again
+      if(auto&&S.code&&rejoinTries++<30){$('err').textContent='Reconnecting to the arena…';if(S.phase!=='join'){enterJoinScreen();}setTimeout(()=>doJoin(true),2500);return;}
+      $('err').textContent=res?res.error:'No connection';return;}
+    rejoinTries=0;$('err').textContent='';
     try{localStorage.setItem('nbg_name',name);}catch(e){}
     Object.assign(S,{n:res.n,pid:res.pid,code,name:res.you.name,team:res.you.team,skin:res.you.skin,rules:res.rules});if(res.you.look)S.look=res.you.look;
     setLobbyWizard(S.skin,S.team);applyCfg(res.cfg);syncRoster(res.players);show('join',false);if(!S.botsSeeded){S.botsSeeded=1;['A','A','B','B','B'].forEach(t=>socket.emit('host:bot',{add:true,team:t}));}
     if(res.phase==='match'&&res.state){S.live=true;enterMatch();onSpawn(res.state);}else if(res.phase==='match'){S.live=true;enterMatch();}else if(res.phase==='countdown')enterMatch();else if(res.phase==='end'&&res.result)showEnd(res.result);else enterLobby();});}
 $('joinBtn').onclick=()=>doJoin();$('name').addEventListener('keydown',e=>{if(e.key==='Enter')doJoin();});
 
+function enterJoinScreen(){S.phase='join';S.live=false;S.alive=false;document.body.classList.remove('playing');['lobby','hud','ctrl','dead','end'].forEach(id=>show(id,false));show('join');}
+// a new version is live: reload as soon as we are not in the middle of a match
+let NEED_RELOAD=false;
+function safeReload(){if(NEED_RELOAD&&(S.phase==='join'||S.phase==='lobby'))location.reload();}
+socket.on('build',b=>{if(window.__BUILD.indexOf('__')!==0&&b!==window.__BUILD){NEED_RELOAD=true;safeReload();}});
 socket.on('roster',d=>{applyCfg(d.cfg);syncRoster(d.players);});
 socket.on('removed',()=>{localStorage.removeItem('nbg_pid_'+S.code);location.reload();});
 socket.on('phase',async d=>{if(d.rules)S.rules=d.rules;if(d.cfg){applyCfg(d.cfg);await mapJob;}
@@ -409,7 +437,7 @@ function banner(t,sub,col){const b=$('banner');b.innerHTML=t+(sub||'');b.style.c
 function countdown(n){let k=n;const step=()=>{$('center').innerHTML=k>3?'<span style="font-size:46px;letter-spacing:.08em;text-align:center">'+(MODE_NAMES[S.mode]||'')+'<br><small style="font-size:22px;color:#9aa6b2">'+(((S.cfg&&S.cfg.maps||[]).find(m=>m.id===S.cfg.map)||{}).name||'').toUpperCase()+'</small></span>':k>0?k:'FIGHT!';if(k<=3)SFX.tick();if(k-->0)setTimeout(step,1000);else setTimeout(()=>$('center').textContent='',800);};step();}
 
 /* ---------- screens ---------- */
-function enterLobby(){S.phase='lobby';S.live=false;S.alive=false;document.body.classList.remove('playing');show('lobby');show('hud',false);show('ctrl',false);show('dead',false);show('end',false);updateLobbyUI();installHint();
+function enterLobby(){setTimeout(safeReload,300);S.phase='lobby';S.live=false;S.alive=false;document.body.classList.remove('playing');show('lobby');show('hud',false);show('ctrl',false);show('dead',false);show('end',false);updateLobbyUI();installHint();
   for(const b of BEAMS){scene.remove(b.outer,b.inner,b.orb);}BEAMS.length=0;}
 function updateLobbyUI(){$('nA').textContent=S.roster.filter(p=>p.bot&&p.team==='A').length;$('nB').textContent=S.roster.filter(p=>p.bot&&p.team==='B').length;$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · EVERY WIZARD FOR HIMSELF':TEAM[S.team].name;$('myname').textContent=S.name.toUpperCase();$('robeName').textContent=SKINS[S.skin].name+' · '+SKINS[S.skin].spellName;
   const L=S.look;$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));[...$('skinCols').children].forEach((el,i)=>el.classList.toggle('on',i===(L.st|0)));}

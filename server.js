@@ -15,7 +15,30 @@ const PUB = path.join(__dirname, 'public');
 const app = express();
 app.disable('x-powered-by');
 app.use(compression());
-// html + service worker always fresh; everything else is versioned by the service worker and cached for 30 days
+/* ---------- build fingerprint ----------
+   Every file in public/ gets a content hash. The service worker caches each file under its hash, so after a deploy
+   phones re-download only what changed, and every page knows which build it belongs to (pages and server compare). */
+const fs = require('fs');
+const sha = b => crypto.createHash('sha1').update(b).digest('hex').slice(0, 10);
+const MANIFEST = {};
+(function walk(dir, rel) {
+  for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, f.name), r = rel + '/' + f.name;
+    if (f.isDirectory()) walk(full, r); else if (r !== '/sw.js') MANIFEST[r] = sha(fs.readFileSync(full));
+  }
+})(PUB, '');
+const BUILD = sha(JSON.stringify(MANIFEST));
+const SW_SRC = fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replace("'__MANIFEST__'", JSON.stringify(MANIFEST)).replace('__BUILD__', BUILD);
+const PAGES = {};
+for (const f of ['index.html', 'play.html', 'practice.html']) if (fs.existsSync(path.join(PUB, f))) PAGES[f] = fs.readFileSync(path.join(PUB, f), 'utf8').replace(/__BUILD__/g, BUILD);
+const page = f => (_q, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(PAGES[f]); };
+app.get(['/', '/index.html'], page('index.html'));
+app.get(['/play', '/play.html'], page('play.html'));
+app.get(['/practice', '/practice.html'], page('practice.html'));
+app.get('/sw.js', (_q, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('application/javascript').send(SW_SRC); });
+app.get('/build', (_q, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build: BUILD }); });
+console.log('build', BUILD, Object.keys(MANIFEST).length, 'files');
+// everything else: long cache (the service worker keys it by content hash anyway)
 app.use(express.static(PUB, {
   extensions: ['html'],
   setHeaders: (res, file) => {
@@ -399,14 +422,22 @@ setInterval(() => { const t = now(); for (const r of rooms.values()) roomTick(r,
 /* ---------------- sockets ---------------- */
 io.on('connection', socket => {
   let role = null, room = null, me = null;
+  socket.emit('build', BUILD); // pages from an older build reload themselves when it is safe
 
   socket.on('host:create', (data, ack) => {
     data = data || {};
-    let r = data.code && rooms.get(String(data.code).toUpperCase());
-    if (!r || r.hostKey !== data.hostKey) r = makeRoom();
+    const want = String(data.code || '').toUpperCase();
+    let r = want && rooms.get(want);
+    if (!r || r.hostKey !== data.hostKey) {
+      // after a server restart (a new version) the old room is gone: rebuild it with the same code so phones find it again
+      const reuse = /^[A-Z]{4}$/.test(want) && !rooms.has(want) && typeof data.hostKey === 'string' && data.hostKey.length >= 16;
+      r = makeRoom();
+      if (reuse) { rooms.delete(r.code); r.code = want; r.hostKey = data.hostKey; rooms.set(want, r); }
+    }
     r.hostSid = socket.id; r.last = Date.now(); role = 'host'; room = r;
     socket.join('room:' + r.code);
-    if (typeof ack === 'function') ack({ code: r.code, hostKey: r.hostKey, players: rosterOf(r), phase: r.phase, rules: publicRules(r), cfg: cfgOf(r), result: r.result });
+    if (typeof ack === 'function') ack({ code: r.code, hostKey: r.hostKey, players: rosterOf(r), phase: r.phase, rules: publicRules(r), cfg: cfgOf(r), result: r.result, build: BUILD,
+      left: r.phase === 'match' ? Math.max(0, Math.round(r.endsAt - now())) : 0, startsIn: r.phase === 'countdown' ? Math.max(0, r.startsAt - now()) : 0, score: r.score });
   });
   const hostOnly = fn => (...a) => { if (role === 'host' && room) { room.last = Date.now(); fn(...a); } };
   socket.on('host:start', hostOnly(() => { if (room.phase === 'lobby' || room.phase === 'end') { if (room.players.size) startMatch(room); } }));
@@ -518,5 +549,23 @@ setInterval(() => {
     if (t - r.last > 3 * 3600e3 && !r.hostSid) { rooms.delete(code); continue; }
   }
 }, 10 * 60e3).unref();
+
+// a match nobody is watching (projector closed and not back, or every phone gone) is stopped and the room
+// goes back to the lobby, so no match is left running forever in the background
+setInterval(() => {
+  const t = Date.now();
+  for (const r of rooms.values()) {
+    if (r.phase !== 'match' && r.phase !== 'countdown') { r.orphan = 0; continue; }
+    const humans = [...r.players.values()].some(p => !p.bot && p.connected);
+    if (r.hostSid && humans) { r.orphan = 0; continue; }
+    if (!r.orphan) { r.orphan = t; continue; }
+    if (t - r.orphan > 60e3) {
+      r.orphan = 0; r.phase = 'lobby'; r.proj = [];
+      for (const p of r.players.values()) p.alive = false;
+      toRoom(r, 'phase', { phase: 'lobby' }); pushRoster(r);
+      console.log('stopped unattended match in', r.code);
+    }
+  }
+}, 5e3).unref();
 
 server.listen(PORT, () => console.log(`Noctis Battlegrounds on :${PORT}`));
