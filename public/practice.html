@@ -65,6 +65,23 @@ body.playing #quit{display:block}
 .chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:min(520px,90vw)}.chip{font-family:var(--head);font-size:17px;letter-spacing:.05em;padding:4px 10px;background:#ffffff14;color:var(--ink);border:1px solid var(--line);cursor:pointer}.chip.on{background:var(--ink);color:var(--bg)}
 .botrow{display:flex;align-items:center;gap:8px}.botrow b{font-family:var(--head);font-size:30px;min-width:22px;text-align:center}.arrow.sm{width:40px;height:40px;font-size:24px}
 #endBtns{display:flex;gap:10px;margin-top:8px}#quit{display:none;z-index:8;position:fixed;top:calc(8px + env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));pointer-events:auto;font-family:var(--head);font-size:18px;letter-spacing:.06em;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:4px 12px;cursor:pointer}
+/* ready + medal */
+.btn.rdy{background:#ffffff1a;color:var(--ink);min-width:200px}.btn.rdy.on{background:linear-gradient(90deg,#1fc8a3,#3fe0c0);color:#06201b}
+#medal,.mrow{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim)}#medal b,.mrow b{color:var(--ink);letter-spacing:.06em}#medal small{display:block;font-size:12px}
+.xpbar{display:block;width:150px;height:5px;background:#ffffff18;border-radius:3px;margin:3px 0 1px;overflow:hidden}.xpbar u{display:block;height:100%;background:linear-gradient(90deg,#ffcf6b,#ff8a5b);border-radius:3px;transition:width 1.2s ease}
+#xpBox{display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-top:6px}#xpBox .gain{font-family:var(--head);font-size:34px;color:#ffcf6b;letter-spacing:.04em}#xpBox .parts{font-size:13px;color:var(--dim)}
+#xpBox .up{font-family:var(--head);font-size:24px;letter-spacing:.06em;color:#fff;background:linear-gradient(90deg,#7a3fd0,#ff4655);padding:2px 12px;animation:pop .5s ease}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+/* iPhone: add-to-home-screen guide */
+#lobby #readyBtn,#end #readyBtn2{position:fixed;right:max(4vw,calc(env(safe-area-inset-right) + 12px));bottom:calc(12px + env(safe-area-inset-bottom));z-index:8;margin:0!important}
+#lobby,#end{padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}
+#iosGuide{max-width:min(460px,92vw);background:#ffffff0c;border:1px solid #ffffff1f;border-radius:10px;padding:10px 14px;text-align:left}
+#iosGuide h4{margin:0 0 6px;font-family:var(--head);font-size:22px;letter-spacing:.05em;text-align:center}
+#iosGuide ol{margin:0;padding:0;list-style:none;counter-reset:s}#iosGuide li{counter-increment:s;display:flex;align-items:center;gap:10px;padding:5px 0;font-size:16px;line-height:1.25}
+#iosGuide li:before{content:counter(s);flex:0 0 26px;height:26px;border-radius:50%;background:var(--red);color:#fff;font-family:var(--head);font-size:18px;display:grid;place-items:center}
+#iosGuide svg{flex:0 0 28px}#setup #iosGuide img{width:28px;height:28px;flex:0 0 28px;border-radius:7px;box-shadow:none}#iosGuide small{display:block;color:var(--dim);font-size:13px}
+#iosArrow{position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);font-family:var(--head);font-size:18px;color:#fff;text-align:center;animation:bob 1s ease-in-out infinite;z-index:12;pointer-events:none}
+@keyframes bob{50%{transform:translate(-50%,8px)}}
 #install{font-size:14px;color:var(--dim);text-align:center;max-width:320px}
 #install button{font:inherit;color:var(--bg);background:var(--ink);border:0;padding:6px 12px;margin-top:6px}
 /* hud */
@@ -155,10 +172,17 @@ window.__BOOT=(async()=>{try{
 <section id="setup" class="screen hidden">
   <img src="icon-192.png" alt=""><h1 class="brand">NOCTIS<small>BATTLEGROUNDS</small></h1>
   <div class="meta" id="instMeta"></div>
+  <div id="iosGuide" class="hidden"><h4>INSTALL ON YOUR IPHONE</h4><ol>
+    <li><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4da3ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg><span>Tap the <b>Share</b> button<small>Safari: bottom of the screen · Chrome: top right</small></span></li>
+    <li><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ece8e1" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span>Scroll down and tap <b>Add to Home Screen</b><small>Not there? Tap “Edit Actions” and add it</small></span></li>
+    <li><img src="icon-192.png" width="28" height="28" style="border-radius:7px;box-shadow:none" alt=""><span>Tap <b>Add</b>, then open <b>NOCTIS</b> from your home screen<small>The game installs there and opens full screen</small></span></li>
+  </ol></div>
   <div id="instBar" class="hidden"><i></i></div><div id="instNum" class="hidden"></div>
   <button class="btn" id="instGo">INSTALL</button><button class="btn play hidden" id="instPlay">▶ PLAY</button>
   <div class="err" id="instErr"></div>
+  <button class="btn ghost hidden" id="iosSkip" style="font-size:18px;min-width:0;padding:8px 22px">PLAY IN SAFARI INSTEAD</button>
 </section>
+<div id="iosArrow" class="hidden">SHARE IS HERE<br>▼</div>
 <section id="loading" class="screen"><h1 class="brand">NOCTIS<small>BATTLEGROUNDS</small></h1><div id="bar"><i></i></div><div class="lbl" id="loadTxt">Loading magic…</div></section>
 
 <section id="join" class="screen hidden">
@@ -170,12 +194,13 @@ window.__BOOT=(async()=>{try{
 
 <section id="lobby" class="screen hidden">
   <div id="teamtag"><div class="lbl">You fight for</div><b id="teamName">ORDER OF ILLUMINATION</b></div>
-  <div id="myname">WIZARD</div><div id="modeTag"></div>
+  <div id="myname">WIZARD</div><div id="medal"></div><div id="modeTag"></div>
   <div class="robes"><button class="arrow" data-lk="c-">◀</button><div class="pick"><small>CHARACTER</small><span id="pkC">Mage</span></div><button class="arrow" data-lk="c+">▶</button></div>
   <div class="robes hairrow"><button class="arrow" data-lk="h-">◀</button><div class="pick"><small>HAIR</small><span id="pkH">Short</span></div><button class="arrow" data-lk="h+">▶</button></div>
   <div class="hairrow" id="hairCols"></div>
   <div class="swrow"><small>SKIN</small><div id="skinCols"></div></div>
   <div class="robes"><button class="arrow" id="prev">◀</button><div class="pick"><small>ROBE · SPELL</small><span id="robeName">Emerald</span></div><button class="arrow" id="next">▶</button></div>
+  <button class="btn rdy hidden" id="readyBtn">READY</button>
   <div class="botrow"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
   <span class="lbl" style="margin-left:14px">Enemies</span><button class="arrow sm" data-b="B-">−</button><b id="nB">0</b><button class="arrow sm" data-b="B+">+</button></div>
   <div class="chips" id="pModes"></div><div class="chips" id="pMaps"></div><button class="arrow sm" id="swap" style="width:auto;padding:0 12px;font-size:18px">⇄ SWITCH ORDER</button>
@@ -203,7 +228,9 @@ window.__BOOT=(async()=>{try{
 <section id="end" class="screen hidden">
   <div class="lbl" id="endSub">Match over</div><div id="endTitle">VICTORY</div><div class="slash"></div>
   <div class="stats"><div><b id="eK">0</b>KILLS</div><div><b id="eD">0</b>DEATHS</div><div><b id="eDmg">0</b>DAMAGE</div><div><b id="eAcc">0%</b>ACCURACY</div></div>
+  <div id="xpBox"></div>
   <div id="endMsg" class="lbl" style="margin-top:10px"></div><div id="endBtns"><button class="btn" id="again">PLAY AGAIN</button><button class="btn ghost" id="back">LOBBY</button></div>
+  <button class="btn rdy hidden" id="readyBtn2" style="margin-top:8px">READY FOR NEXT</button>
 </section>
 <div id="rotate"><b>TURN YOUR PHONE</b>Play in landscape for the full battlefield.</div>
 
@@ -211,7 +238,7 @@ window.__BOOT=(async()=>{try{
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import {loadKit,V,C,clamp} from './lib/kit.js';
+import {loadKit,V,C,clamp,MEDALS,medalOf,medalSVG,drawMedal} from './lib/kit.js';
 import {createLocalSocket} from './local-server.js';
 import {buildArena} from './lib/arena3d.js';
 const ARENA=window.ARENA;let A=ARENA.get('castle');const $=id=>document.getElementById(id);
@@ -241,6 +268,15 @@ async function ensureInstalled(){
   $('loading').classList.add('hidden');$('setup').classList.remove('hidden');window.hubMsg&&hubMsg({type:'arcade:ready'});
   $('instMeta').innerHTML=first?'Install the game on this device to play.<br><b>'+MB(total)+'</b> · '+need.length+' files · only once':'A new version is ready.<br><b>'+MB(total)+'</b> to update';
   $('instGo').textContent=first?'INSTALL':'UPDATE';
+  // iPhone / iPad in the browser: show how to put the game on the home screen first (it installs itself there)
+  const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  let skip=false;try{skip=!!localStorage.getItem('nbg_iosSkip');}catch(e){}
+  if(iOS&&!standalone&&first&&!skip&&!live){
+    show('iosGuide');show('iosSkip');show('instGo',false);$('instMeta').innerHTML='Put the game on your home screen to play full screen.<br><b>'+MB(total)+'</b> · only once';
+    if(/iPhone|iPod/.test(navigator.userAgent)&&!/CriOS|FxiOS/.test(navigator.userAgent))show('iosArrow');
+    await new Promise(ok=>{$('iosSkip').onclick=()=>{try{localStorage.setItem('nbg_iosSkip','1');}catch(e){}ok();};});
+    show('iosGuide',false);show('iosSkip',false);show('iosArrow',false);show('instGo');$('instMeta').innerHTML='Install the game in Safari to play.<br><b>'+MB(total)+'</b> · '+need.length+' files';}
   await new Promise(res=>{
     const run=async()=>{
       $('instGo').classList.add('hidden');$('instErr').textContent='';$('instBar').classList.remove('hidden');$('instNum').classList.remove('hidden');
@@ -343,7 +379,7 @@ const ped=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.25,.3,6),new THREE.Mes
 const pedRing=new THREE.Mesh(new THREE.TorusGeometry(1.15,.03,6,48),new THREE.MeshBasicMaterial({color:0x2ee6d6}));pedRing.rotation.x=Math.PI/2;lobbyScene.add(pedRing);
 const lobbyCam=new THREE.PerspectiveCamera(40,1,.1,50);
 let lobbyWiz=null;
-function setLobbyWizard(skin,team){if(lobbyWiz)lobbyScene.remove(lobbyWiz.root);lobbyWiz=makeAvatar(skin,S.look);lobbyWiz.root.scale.setScalar(1.4);lobbyScene.add(lobbyWiz.root);
+function setLobbyWizard(skin,team){if(lobbyWiz)lobbyScene.remove(lobbyWiz.root);lobbyWiz=makeAvatar(skin,S.look);lobbyWiz.root.scale.setScalar(1.4);lobbyScene.add(lobbyWiz.root);if(S&&S.ready&&lobbyWiz.pose&&(S.phase==='lobby'||S.phase==='end'))lobbyWiz.pose('ready');
   const col=TEAM[team].color;rim.color.set(col);pedRing.material.color.set(col);document.documentElement.style.setProperty('--team',col);}
 
 /* ---------- players ---------- */
@@ -358,27 +394,27 @@ const posOf=n=>{const e=ENT.get(n);return e&&(e.alive||n===S.n)?{x:e.x,y:e.y||0,
 await setMap('castle');
 
 // allies: name + health, seen through walls. Enemies: name only, and only while you can actually see them (no health bar, no wallhack)
-function nameTag(name,col,ally){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+function nameTag(name,col,ally,medal=0){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:!ally}));sp.scale.set(2.2,.55,1);sp.renderOrder=10;
-  let last=-1;sp.userData.draw=hp=>{hp=ally?Math.round(hp):100;if(hp===last)return;last=hp;g.clearRect(0,0,256,64);g.font='700 30px "Barlow Condensed",sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0f1923';g.strokeText(name.toUpperCase(),128,30);g.fillStyle=col;g.fillText(name.toUpperCase(),128,30);
+  let last=-1;sp.userData.draw=hp=>{hp=ally?Math.round(hp):100;if(hp===last)return;last=hp;g.clearRect(0,0,256,64);g.font='700 30px "Barlow Condensed",sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0f1923';g.strokeText(name.toUpperCase(),128,30);g.fillStyle=col;g.fillText(name.toUpperCase(),128,30);if(medal)drawMedal(g,128-Math.min(118,g.measureText(name.toUpperCase()).width/2+16),20,11,medal);
     if(ally){g.fillStyle='#0f1923aa';g.fillRect(48,42,160,10);g.fillStyle=col;g.fillRect(50,44,156*clamp(hp/100,0,1),6);}t.needsUpdate=true;};sp.userData.draw(100);return sp;}
 function ensureEnt(info){let e=ENT.get(info.n);
-  const lk=JSON.stringify(info.look||{});if(e&&(e.skin!==info.skin||e.team!==info.team||e.lk!==lk||e.allyOf!==allyKey())){scene.remove(e.g);ENT.delete(info.n);e=null;}
+  const lk=JSON.stringify(info.look||{});if(e&&(e.skin!==info.skin||e.team!==info.team||e.lk!==lk||e.allyOf!==allyKey()||(e.medal|0)!==(info.medal|0))){scene.remove(e.g);ENT.delete(info.n);e=null;}
   if(e){e.name=info.name;return e;}
   const g=new THREE.Group();const w=makeAvatar(info.skin,info.look);w.root.scale.setScalar(1.15);g.add(w.root);
   const ring=new THREE.Mesh(new THREE.RingGeometry(.48,.62,24),new THREE.MeshBasicMaterial({color:colOfEnt(info.team,info.skin),transparent:true,opacity:.85,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.03;g.add(ring);
-  const ally=S.mode!=='ffa'&&info.team===S.team;const tag=info.n===S.n?null:nameTag(info.name,ally?TEAM[info.team].color:S.mode==='ffa'?'#ff4655':TEAM[info.team].color,ally);if(tag){tag.position.y=2.05;g.add(tag);}
+  const ally=S.mode!=='ffa'&&info.team===S.team;const tag=info.n===S.n?null:nameTag(info.name,ally?TEAM[info.team].color:S.mode==='ffa'?'#ff4655':TEAM[info.team].color,ally,info.medal|0);if(tag){tag.position.y=2.05;g.add(tag);}
   // hitbox preview (press H): body and head+hat cylinders, exactly what the server tests
   const hb=new THREE.Group();hb.visible=false;const cylM=(c)=>new THREE.MeshBasicMaterial({color:c,wireframe:true,transparent:true,opacity:.55,depthTest:false});
   const body=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0x2ee6d6)),head=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0xffcf6b));body.renderOrder=head.renderOrder=20;hb.add(body,head);g.add(hb);
   g.visible=false;scene.add(g);
-  e={allyOf:allyKey(),lk,chibi:true,n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
+  e={allyOf:allyKey(),lk,medal:info.medal|0,chibi:true,n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
 function applyCfg(cfg){if(!cfg)return;$('pModes').innerHTML=cfg.modes.map(m=>'<button class="chip'+(m.id===cfg.mode?' on':'')+'" data-mode="'+m.id+'">'+m.name.toUpperCase()+'</button>').join('');$('pMaps').innerHTML=cfg.maps.map(m=>'<button class="chip'+(m.id===cfg.map?' on':'')+'" data-map="'+m.id+'">'+m.name.toUpperCase()+'</button>').join('');const changed=cfg.mode!==S.mode;S.mode=cfg.mode;S.cfg=cfg;setMap(cfg.map);if(ARN)ARN.obj.setMode(S.mode);
   if(changed)for(const [n,e] of ENT){scene.remove(e.g);ENT.delete(n);}
   document.documentElement.style.setProperty('--ca',S.mode==='ffa'?'#ece8e1':TEAM.A.color);document.documentElement.style.setProperty('--cb',S.mode==='ffa'?'#ffcf6b':TEAM.B.color);
   const mp=(cfg.maps||[]).find(m=>m.id===cfg.map);$('modeTag').textContent=(MODE_NAMES[S.mode]||'')+(mp?' · '+mp.name.toUpperCase():'');updateLobbyUI();}
 function syncRoster(list){S.roster=list;{const m=list.find(p=>p.n===S.n);if(m&&m.team!==S.team&&S.phase!=='lobby'&&S.phase!=='join'){S.team=m.team;}}const ids=new Set(list.map(p=>p.n));for(const [n,e] of ENT)if(!ids.has(n)){scene.remove(e.g);ENT.delete(n);}for(const p of list)ensureEnt(p);
-  const me=list.find(p=>p.n===S.n);if(me){S.me=me;if(me.team!==S.team||me.skin!==S.skin||lookKey(me.look)!==lookKey(S.look)){S.team=me.team;S.skin=me.skin;if(me.look)S.look=Object.assign({},me.look,{v:2});setLobbyWizard(S.skin,S.team);}updateLobbyUI();}}
+  const me=list.find(p=>p.n===S.n);if(me){S.me=me;if(!!me.ready!==!!S.ready){S.ready=!!me.ready;readyUI();}if(me.team!==S.team||me.skin!==S.skin||lookKey(me.look)!==lookKey(S.look)){S.team=me.team;S.skin=me.skin;if(me.look)S.look=Object.assign({},me.look,{v:2});setLobbyWizard(S.skin,S.team);}updateLobbyUI();}}
 const nameOf=n=>(S.roster.find(p=>p.n===n)||{}).name||'?';const teamOf=n=>(S.roster.find(p=>p.n===n)||{}).team||'A';
 const colOf=n=>{const p=S.roster.find(q=>q.n===n)||{};return colOfEnt(p.team||'A',p.skin||0);};
 
@@ -451,7 +487,7 @@ show('join');S.phase='join';
 let AUTO=null;let rejoinTries=0;
 function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name=$('name').value.trim();if(!code||!name){if(!auto)$('err').textContent='Write the code and your name.';return;}
   ac();loadAnnouncer();loadSnd();const pid=null;
-  socket.emit('join',{code,name,pid,look:S.look},res=>{if(!res||!res.ok){
+  socket.emit('join',{code,name,pid,look:S.look,medal:myMedal()},res=>{if(!res||!res.ok){
       // the server may have restarted with a new version: wait for the big screen to open the room again
       if(auto&&S.code&&rejoinTries++<30){$('err').textContent='Reconnecting to the arena…';if(S.phase!=='join'){enterJoinScreen();}setTimeout(()=>doJoin(true),2500);return;}
       $('err').textContent=res?res.error:'No connection';return;}
@@ -525,7 +561,29 @@ function countdown(n){let k=n;const step=()=>{$('center').innerHTML=k>3?'<span s
 /* ---------- screens ---------- */
 function enterLobby(){setTimeout(safeReload,300);S.phase='lobby';S.live=false;S.alive=false;document.body.classList.remove('playing');show('lobby');show('hud',false);show('ctrl',false);show('dead',false);show('end',false);updateLobbyUI();installHint();
   for(const b of BEAMS){scene.remove(b.outer,b.inner,b.orb);}BEAMS.length=0;}
-function updateLobbyUI(){$('nA').textContent=S.roster.filter(p=>p.bot&&p.team==='A').length;$('nB').textContent=S.roster.filter(p=>p.bot&&p.team==='B').length;$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · EVERY WIZARD FOR HIMSELF':TEAM[S.team].name;$('myname').textContent=S.name.toUpperCase();$('robeName').textContent=SKINS[S.skin].name+' · '+SKINS[S.skin].spellName;
+/* ---------- profile on this phone: experience and medal ---------- */
+const PROF=(()=>{try{return Object.assign({xp:0,m:0,w:0,k:0},JSON.parse(localStorage.getItem('nbg_profile')||'{}'));}catch(e){return {xp:0,m:0,w:0,k:0};}})();
+const saveProf=()=>{try{localStorage.setItem('nbg_profile',JSON.stringify(PROF));}catch(e){}};
+function myMedal(){return medalOf(PROF.xp);}
+function medalUI(){const t=myMedal(),M=MEDALS[t],N=MEDALS[t+1],k=N?(PROF.xp-M.xp)/(N.xp-M.xp):1;
+  $('medal').innerHTML=medalSVG(t,34)+`<span><b>${M.name.toUpperCase()}</b> · ${PROF.xp} XP<i class="xpbar"><u style="width:${(k*100).toFixed(0)}%"></u></i><small>${N?(N.xp-PROF.xp)+' XP to '+N.name:'Highest medal'}</small></span>`;}
+// experience for one match (only once per match, even after a reload)
+function award(r){if(!r||!r.id||!r.stats)return null;try{if(localStorage.getItem('nbg_lastAward')===r.id)return null;localStorage.setItem('nbg_lastAward',r.id);}catch(e){return null;}
+  const me=r.stats.find(x=>x.n===S.n);if(!me)return null;const won=r.mode==='ffa'?r.winner===S.n:r.win===S.team,draw=r.win==='draw';
+  const parts=[['match',20],['kills',me.k*10],['headshots',(me.hs||0)*3],['captures',(me.caps||0)*30],['hill',Math.floor((me.hill||0)/3)],[won?'victory':'draw',won?50:draw?20:0],['MVP',r.mvp===S.n?30:0]].filter(p=>p[1]>0);
+  const gain=parts.reduce((a,p)=>a+p[1],0),before=myMedal();PROF.xp+=gain;PROF.m++;if(won)PROF.w++;PROF.k+=me.k;saveProf();const after=myMedal();
+  if(after!==before)socket.emit('medal',after);return {gain,parts,up:after>before?after:null};}
+function showXP(a){const t=myMedal(),M=MEDALS[t],N=MEDALS[t+1],k=N?(PROF.xp-M.xp)/(N.xp-M.xp):1;
+  if(!a){$('xpBox').innerHTML='';return;}
+  $('xpBox').innerHTML=`<div class="gain">+${a.gain} XP</div><div class="parts">${a.parts.map(p=>p[0]+' +'+p[1]).join(' · ')}</div>`+(a.up!=null?`<div class="up">MEDAL UP · ${MEDALS[a.up].name.toUpperCase()}</div>`:'')+
+    `<div class="mrow" style="justify-content:flex-end">${medalSVG(t,30)}<span><b>${M.name.toUpperCase()}</b> · ${PROF.xp} XP<i class="xpbar"><u style="width:0"></u></i></span></div>`;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{const u=$('xpBox').querySelector('.xpbar u');if(u)u.style.width=(k*100).toFixed(0)+'%';}));if(a.up!=null)SFX.kill();}
+/* ---------- READY ---------- */
+function readyUI(){for(const id of ['readyBtn','readyBtn2']){const b=$(id);b.classList.toggle('on',!!S.ready);b.textContent=S.ready?'✓ READY':(id==='readyBtn'?'READY':'READY FOR NEXT');}
+  if(lobbyWiz&&lobbyWiz.pose&&(S.phase==='lobby'||S.phase==='end'))lobbyWiz.pose(S.ready?'ready':S.phase==='end'?(S.endPose||null):null);updateLobbyUI();}
+for(const id of ['readyBtn','readyBtn2'])$(id).onclick=()=>{S.ready=!S.ready;socket.emit('ready',S.ready);readyUI();if(S.ready)SFX.respawn();};
+function updateLobbyUI(){$('nA').textContent=S.roster.filter(p=>p.bot&&p.team==='A').length;$('nB').textContent=S.roster.filter(p=>p.bot&&p.team==='B').length;$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · EVERY WIZARD FOR HIMSELF':TEAM[S.team].name;$('myname').textContent=S.name.toUpperCase();$('robeName').textContent=SKINS[S.skin].name+' · '+SKINS[S.skin].spellName;medalUI();
+  $('lobbyMsg').textContent=S.ready?'Ready! The host starts when everyone is ready.':'Pick your wizard and start the practice.';
   const L=S.look;$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));[...$('skinCols').children].forEach((el,i)=>el.classList.toggle('on',i===(L.st|0)));}
 // character, hair style and hair colour (kept on the phone for next time)
 $('hairCols').innerHTML=HAIR_COLORS.map(([n,c])=>`<i title="${n}" style="background:#${c.toString(16).padStart(6,'0')}"></i>`).join('');
@@ -548,7 +606,7 @@ function showEnd(r){S.phase='end';S.alive=false;document.body.classList.remove('
   const me=r.stats.find(s=>s.n===S.n)||{k:0,d:0,dmg:0,acc:0};const won=r.mode==='ffa'?r.winner===S.n:r.win===S.team;
   $('endTitle').textContent=r.win==='draw'?'DRAW':won?'VICTORY':'DEFEAT';$('endTitle').style.color=r.win==='draw'?'#ece8e1':won?(r.mode==='ffa'?'#ffcf6b':TEAM[S.team].color):'#9aa6b2';
   $('endSub').textContent=r.mode==='ffa'?'Winner: '+((r.stats.find(x=>x.n===r.winner)||{}).name||'—'):TEAM.A.short+' '+r.score.A+' — '+r.score.B+' '+TEAM.B.short;
-  setLobbyWizard(S.skin,S.team);if(lobbyWiz.pose)lobbyWiz.pose(r.mvp===S.n?'mvp':won?'victory':r.win==='draw'?'idle':'defeat');
+  S.ready=false;readyUI();S.endPose=r.mvp===S.n?'mvp':won?'victory':r.win==='draw'?'idle':'defeat';setLobbyWizard(S.skin,S.team);if(lobbyWiz.pose)lobbyWiz.pose(S.endPose);
   $('eK').textContent=me.k;$('eD').textContent=me.d;$('eDmg').textContent=me.dmg;$('eAcc').textContent=me.acc+'%';
   $('endMsg').textContent=r.mvp===S.n?'★ YOU ARE THE MVP ★':'MVP: '+((r.stats.find(x=>x.n===r.mvp)||{}).name||'—');}
 

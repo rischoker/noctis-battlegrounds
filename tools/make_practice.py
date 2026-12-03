@@ -12,7 +12,8 @@ for x,y in [("const newCode = () => { let c; do c = Array.from({ length: 4 }, ()
   ("crypto.randomBytes(12).toString('hex')","String(Math.random())"),("crypto.randomBytes(8).toString('hex')","String(Math.random()).slice(2)"),("crypto.randomInt(6)","Math.floor(Math.random()*6)"),
   ("function pushRoster(r) { io.to('room:' + r.code).emit('roster', { players: rosterOf(r), phase: r.phase, cfg: cfgOf(r) }); }","function pushRoster(r) { BUS('roster', { players: rosterOf(r), phase: r.phase, cfg: cfgOf(r) }); }"),
   ("const toRoom = (r, ev, d) => io.to('room:' + r.code).emit(ev, d);","const toRoom = (r, ev, d) => BUS(ev, d);"),
-  ("const toPlayer = (p, ev, d) => { if (p.sid) io.to(p.sid).emit(ev, d); };","const toPlayer = (p, ev, d) => { if (p.sid) BUS(ev, d); };")]:
+  ("const toPlayer = (p, ev, d) => { if (p.sid) io.to(p.sid).emit(ev, d); };","const toPlayer = (p, ev, d) => { if (p.sid) BUS(ev, d); };"),
+  ("io.to(r.hostSid).emit(","BUS(")]:
     assert x in core,x; core=core.replace(x,y)
 assert 'io.' not in core and 'crypto' not in core
 open(P('public','local-server.js'),'w').write('''// Practice mode: the match server running inside the browser (generated from server.js by tools/make_practice.py).
@@ -73,7 +74,12 @@ def R(a,b):
 R('<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-192.png">\n','')
 R('<title>Noctis Battlegrounds</title>','<title>Noctis Battlegrounds · Practice</title>')
 R('<script src="/socket.io/socket.io.js"></script>\n','')
-R("import {loadKit,V,C,clamp} from './lib/kit.js';","import {loadKit,V,C,clamp} from './lib/kit.js';\nimport {createLocalSocket} from './local-server.js';")
+R("import {loadKit,V,C,clamp,MEDALS,medalOf,medalSVG,drawMedal} from './lib/kit.js';","import {loadKit,V,C,clamp,MEDALS,medalOf,medalSVG,drawMedal} from './lib/kit.js';\nimport {createLocalSocket} from './local-server.js';")
+# practice: no READY (you start it yourself) and no experience (medals are earned in class matches)
+R('<button class="btn rdy" id="readyBtn">READY</button>','<button class="btn rdy hidden" id="readyBtn">READY</button>')
+R('<button class="btn rdy" id="readyBtn2" style="margin-top:8px">READY FOR NEXT</button>','<button class="btn rdy hidden" id="readyBtn2" style="margin-top:8px">READY FOR NEXT</button>')
+R("showXP(award(r));","")
+R("'Pick your wizard, then press READY.'","'Pick your wizard and start the practice.'")
 # (the service worker is registered by the boot script, which skips itself outside the real server)
 R("function installHint(){","function installHint(){return;")
 R("const socket=io({transports:['polling','websocket']});","const socket=createLocalSocket();")

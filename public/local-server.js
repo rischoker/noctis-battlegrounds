@@ -22,6 +22,32 @@ const MODES = {
   ffa:  { id: 'ffa',  name: 'Free for All',         short: 'FFA',  sec: 240, goal: 15,  respawn: 3, team: false, info: 'Every wizard for himself. First to 15 kills.' },
 };
 const TICK = 1 / 30, SNAP_EVERY = 2; // simulate at 30 Hz, send snapshots at 15 Hz
+// bot ranks (per bot, chosen on the projector): Archmage is the original bot; Grand Master is the hardest
+const RANKS = [
+  { id: 'novice',     name: 'Novice',       react: 1.0,  fire: 0.12, spread: [0.12, 0.08], hs: 0.05, sight: 22, speed: 0.72, team: 0 },
+  { id: 'apprentice', name: 'Apprentice',   react: 0.7,  fire: 0.18, spread: [0.09, 0.06], hs: 0.10, sight: 26, speed: 0.78, team: 1 },
+  { id: 'adept',      name: 'Adept',        react: 0.5,  fire: 0.24, spread: [0.065, 0.05], hs: 0.17, sight: 30, speed: 0.82, team: 2 },
+  { id: 'archmage',   name: 'Archmage',     react: 0.35, fire: 0.30, spread: [0.045, 0.05], hs: 0.25, sight: 34, speed: 0.85, team: 3 },
+  { id: 'grandmaster',name: 'Grand Master', react: 0.22, fire: 0.36, spread: [0.03, 0.03], hs: 0.35, sight: 38, speed: 0.90, team: 4 },
+];
+const BOT_RANK0 = 2; // new bots start as Adepts
+// what the bots have learned about each map (where wizards die, where kills are made from); the projector keeps a copy between server restarts
+const LEARN = {};
+const cellOf = (x, z) => Math.floor(x / 2.5) + ',' + Math.floor(z / 2.5);
+const learnOf = id => LEARN[id] || (LEARN[id] = { d: {}, k: {}, n: 0 });
+function learnAdd(r, kind, x, z, w = 1) { const L = learnOf(r.mapId)[kind], c = cellOf(x, z); L[c] = Math.min(60, (L[c] || 0) + w); }
+const learnAt = (r, kind, x, z) => (learnOf(r.mapId)[kind][cellOf(x, z)] || 0);
+function learnImport(data) {
+  if (!data || typeof data !== 'object') return;
+  for (const id of Object.keys(data)) {
+    if (!A.MAPS[id] || learnOf(id).n >= (data[id].n || 0)) continue;
+    const src = data[id], dst = { d: {}, k: {}, n: Math.min(9999, Number(src.n) || 0) };
+    for (const kind of ['d', 'k']) for (const [c, v] of Object.entries(src[kind] || {})) if (/^-?\d+,-?\d+$/.test(c) && Number.isFinite(+v)) dst[kind][c] = Math.min(60, Math.max(0, +v));
+    LEARN[id] = dst;
+  }
+}
+// after each match the memory fades a little, so the bots keep adapting to how this class plays
+function learnSettle(id) { const L = learnOf(id); L.n++; for (const kind of ['d', 'k']) for (const c of Object.keys(L[kind])) { L[kind][c] = Math.round(L[kind][c] * 0.92 * 10) / 10; if (L[kind][c] < 0.3) delete L[kind][c]; } }
 const BOT_NAMES = ['Ember', 'Frost', 'Gale', 'Thorn', 'Umbra', 'Volt', 'Sable', 'Quill', 'Rune', 'Wisp'];
 
 const rooms = new Map();
@@ -38,7 +64,7 @@ const cfgOf = r => ({ mode: r.mode, map: r.mapId, modes: Object.values(MODES).ma
 function makeRoom() {
   const r = { code: newCode(), hostKey: String(Math.random()), hostSid: null, phase: 'lobby', players: new Map(), nextN: 1,
     mode: 'tdm', mapId: 'castle', proj: [], nextP: 1, score: { A: 0, B: 0 }, endsAt: 0, startsAt: 0, matchT0: 0, feed: [], last: Date.now(), tickN: 0, result: null,
-    hill: null, flags: null, round: 0, roundEndAt: 0 };
+    hill: null, flags: null, round: 0, roundEndAt: 0, intel: { A: null, B: null }, rec: null };
   rooms.set(r.code, r);
   return r;
 }
@@ -50,11 +76,14 @@ const freeSkin = r => { const used = new Set([...r.players.values()].map(p => p.
 function newPlayer(r, o) {
   return Object.assign({ n: r.nextN++, pid: String(Math.random()).slice(2), name: 'Wizard', skin: 0, team: pickTeam(r), bot: false, sid: null, connected: true,
     x: 0, z: 0, y: 0, vy: 0, ry: 0, hp: RULES.hp, alive: false, moving: false, castT: 0, protT: 0, respawnAt: 0, lastIn: now(), burstT: 0,
-    look: { c: 0, h: 0, hc: 0 }, cdBolt: 0, cdBlink: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, hs: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
+    look: { c: 0, h: 0, hc: 0 }, ready: false, rank: BOT_RANK0, medal: 0, cdBolt: 0, cdBlink: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, hs: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
 }
-const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, skin: p.skin, look: p.look, team: p.team, bot: p.bot, connected: p.connected }));
+const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, skin: p.skin, look: p.look, team: p.team, bot: p.bot, connected: p.connected,
+  ready: p.bot ? true : !!p.ready, rank: p.bot ? p.rank : undefined, medal: p.medal || 0 }));
+const notReady = r => humans(r).filter(p => p.connected && !p.ready).length;
 // character: 0 mage, 1 monk, 2 necromancer · hair style 0-5 · hair colour 0-7 · skin tone 0-5
 const cleanLook = l => { l = l || {}; const i = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v) || 0))); return { c: i(l.c, 2), h: i(l.h, 5), hc: i(l.hc, 7), st: i(l.st, 5) }; };
+const cleanMedal = v => Math.max(0, Math.min(7, Math.floor(Number(v) || 0)));
 const randLook = () => ({ c: Math.floor(Math.random() * 3), h: Math.floor(Math.random() * 6), hc: Math.floor(Math.random() * 8), st: Math.floor(Math.random() * 6) });
 function pushRoster(r) { BUS('roster', { players: rosterOf(r), phase: r.phase, cfg: cfgOf(r) }); }
 const toRoom = (r, ev, d) => BUS(ev, d);
@@ -88,9 +117,10 @@ function resetObjectives(r) {
 function startMatch(r) {
   MAP(r).buildNav(); // bots' routes (built once per map)
   if (!MODES[r.mode]) r.mode = 'tdm';
-  r.phase = 'countdown'; r.startsAt = now() + RULES.introSec; r.proj = []; r.score = { A: 0, B: 0 }; r.feed = []; r.result = null; r.round = 1; r.roundEndAt = 0; r.firstBlood = false;
+  r.phase = 'countdown'; r.startsAt = now() + RULES.introSec; r.proj = []; r.intel = { A: null, B: null }; r.rec = { f: [], s: [], k: [] }; r.score = { A: 0, B: 0 }; r.feed = []; r.result = null; r.round = 1; r.roundEndAt = 0; r.firstBlood = false;
   resetObjectives(r);
   for (const p of r.players.values()) {
+    p.ready = false;
     Object.assign(p, { hs: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null, cdBolt: 0, cdBlink: 0, respawnAt: 0 });
     spawn(r, p); p.protT = 99;
   }
@@ -119,9 +149,39 @@ function endMatch(r) {
   for (const p of list) if (p.bestMulti >= 2 && (!potg || p.bestMulti > potg.multi || (p.bestMulti === potg.multi && p.bestStreak > potg.streak)))
     potg = { n: p.n, name: p.name, skin: p.skin, team: p.team, multi: p.bestMulti, streak: p.bestStreak, at: p.bestMultiAt };
   const timeUp = r.mode !== 'elim' && r.endsAt && now() >= r.endsAt - 0.05; // ended by the clock, not by reaching the goal
-  r.result = { win, winner, mode: r.mode, map: r.mapId, score: r.score, stats, mvp, potg, timeUp };
+  r.result = { win, winner, mode: r.mode, map: r.mapId, score: r.score, stats, mvp, potg, timeUp, id: r.code + ':' + Math.round(r.matchT0 * 10) };
+  learnSettle(r.mapId);
+  if (r.hostSid) {
+    const potm = playOfMatch(r);
+    if (potm) BUS('potm', Object.assign(potm, { id: r.result.id }));   // the replay only goes to the projector
+    BUS('learn', { [r.mapId]: learnOf(r.mapId) });
+  }
   toRoom(r, 'end', r.result);
   for (const p of list) p.alive = false;
+}
+
+// Play of the Match: the best 8-second burst of one wizard (kills, headshots, captures), cut from the recording
+function playOfMatch(r) {
+  const R0 = r.rec; if (!R0 || !R0.k.length) return null;
+  let best = null;
+  const evs = R0.k.filter(k => k.a && k.a !== k.v).map(k => ({ t: k.t, n: k.a, w: 100 + (k.hd ? 30 : 0) })).concat((R0.c || []).map(c => ({ t: c.t, n: c.n, w: 160 })));
+  for (const e of evs) {
+    const win = evs.filter(x => x.n === e.n && x.t >= e.t && x.t <= e.t + 8);
+    const sc = win.reduce((a, x) => a + x.w, 0) + win.length * win.length * 20;
+    if (!best || sc > best.sc) best = { sc, n: e.n, t0: e.t - 2.6, t1: Math.max(...win.map(x => x.t)) + 1.6 };
+  }
+  if (!best) return null;
+  best.t0 = Math.max(best.t0, r.matchT0); best.t1 = Math.min(best.t1, best.t0 + 11);
+  const inW = x => x.t >= best.t0 && x.t <= best.t1, rel = t => Math.round((t - best.t0) * 100) / 100;
+  const p = [...r.players.values()].find(q => q.n === best.n);
+  return {
+    n: best.n, map: r.mapId, mode: r.mode, len: rel(best.t1),
+    players: [...r.players.values()].map(q => ({ n: q.n, name: q.name, skin: q.skin, team: q.team, look: q.look, medal: q.medal || 0 })),
+    f: R0.f.filter(inW).map(f => [rel(f.t), f.p]),
+    s: R0.s.filter(inW).map(x => [rel(x.t), x.o, x.s, x.x0, x.y0, x.z0, x.x1, x.y1, x.z1, x.h || 0, x.hd || 0]),
+    k: R0.k.filter(inW).map(x => [rel(x.t), x.a, x.v, x.hd]),
+    name: p ? p.name : '', skin: p ? p.skin : 0, team: p ? p.team : 'A',
+  };
 }
 
 /* ---------------- combat ---------------- */
@@ -159,9 +219,10 @@ function shoot(r, p, ax, ay, az, lagSec) {
     let dmg = hit.protT > 0 ? 0 : head ? RULES.bolt.head : RULES.bolt.dmg;
     dmg = Math.min(dmg, hit.hp); hit.hp -= dmg; p.hits++; p.dmg += dmg; if (head) p.hs++;
     Object.assign(ev, { h: hit.n, hd: head ? 1 : 0, hp: hit.hp });
-    toRoom(r, 'shot', ev);
+    toRoom(r, 'shot', ev); if (r.rec) r.rec.s.push(Object.assign({ t }, ev));
     if (hit.hp <= 0) kill(r, p, hit, head);
-  } else toRoom(r, 'shot', ev);
+  } else { toRoom(r, 'shot', ev); if (r.rec) r.rec.s.push(Object.assign({ t }, ev)); }
+  if (r.rec && r.rec.s.length > 6000) r.rec.s.splice(0, 1000);
 }
 function blink(r, p) {
   const t = now();
@@ -185,6 +246,10 @@ function kill(r, killer, victim, head = false) {
   const ev = { a: killer ? killer.n : 0, v: victim.n, hd: head ? 1 : 0, ax: killer ? r2(killer.x) : 0, az: killer ? r2(killer.z) : 0, vx: r2(victim.x), vz: r2(victim.z),
     multi, streak: killer ? killer.streak : 0, k: killer ? killer.k : 0, score: r.score, rs: victim.respawnAt ? m.respawn : 0 };
   if (killer && killer !== victim && !r.firstBlood) { r.firstBlood = true; ev.fb = 1; }
+  if (r.rec) r.rec.k.push({ t, a: ev.a, v: ev.v, hd: ev.hd });
+  // the bots remember: dangerous spots (deaths) and strong spots (where kills come from)
+  learnAdd(r, 'd', victim.x, victim.z); if (killer && killer !== victim) learnAdd(r, 'k', killer.x, killer.z);
+  if (killer && killer.bot && killer !== victim && victim.ai) victim.ai.hurtBy = killer.n;
   toRoom(r, 'k', ev);
   if (r.mode === 'tdm' && (r.score.A >= m.goal || r.score.B >= m.goal)) endMatch(r);
   else if (r.mode === 'ffa' && killer && killer.k >= m.goal) endMatch(r);
@@ -227,7 +292,7 @@ function tickObjectives(r, t) {
         f.x = c.x; f.z = c.z; f.y = c.y || 0;
         const mine = r.flags[c.team];
         if (mine.st === 0 && Math.hypot(c.x - mine.hx, c.z - mine.hz) < 1.9 && Math.abs((c.y || 0) - mine.hy) < 1.8) {
-          r.score[c.team]++; c.caps++; flagHome(r, T);
+          r.score[c.team]++; c.caps++; flagHome(r, T); if (r.rec) (r.rec.c || (r.rec.c = [])).push({ t, n: c.n });
           toRoom(r, 'obj', { e: 'cap', t: T, n: c.n, score: r.score });
           if (r.score[c.team] >= m.goal) return endMatch(r);
         }
@@ -286,59 +351,97 @@ function modeGoal(r, b) {
   }
   return null;
 }
+// Bot brain. Rank sets reflexes and aim; from Adept up the bots play as a team: they share sightings, focus the same
+// target, fall back to an ally when hurt, flank (Archmage+), and pick their spots from what they learned on this map.
 function botThink(r, b, dt) {
   if (!b.alive) return;
-  const M = MAP(r), t = now();
-  const ai = b.ai || (b.ai = { react: 0, repath: 0, path: [], strafe: 1, strafeT: 0, stuckT: 0 });
-  // closest enemy in clear line of fire
-  let target = null, td = 1e9;
+  const M = MAP(r), t = now(), K = RANKS[b.rank] || RANKS[BOT_RANK0];
+  const ai = b.ai || (b.ai = { react: 0, repath: 0, path: [], strafe: 1, strafeT: 0, stuckT: 0, lane: (b.n % 3) - 1, tgt: 0, dash: 0 });
+  const mates = [...r.players.values()].filter(q => q !== b && q.alive && !isEnemy(r, b, q));
+  // pick a target in clear line of fire: close ones, wounded ones and the one the team is already shooting
+  let target = null, td = 1e9, best = 1e9;
   for (const q of r.players.values()) {
     if (!q.alive || !isEnemy(r, b, q)) continue;
     const d = Math.hypot(q.x - b.x, q.z - b.z, (q.y || 0) - b.y);
-    if (d < 34 && d < td && M.los(b.x, b.y + 1.35, b.z, q.x, (q.y || 0) + 1.0, q.z)) { td = d; target = q; }
+    if (d > K.sight || !M.los(b.x, b.y + 1.35, b.z, q.x, (q.y || 0) + 1.0, q.z)) continue;
+    let sc = d;
+    if (K.team >= 2) { sc -= mates.filter(m => m.ai && m.ai.tgt === q.n).length * 6; sc -= (100 - q.hp) * 0.08; if (ai.hurtBy === q.n) sc -= 5; }
+    if (sc < best) { best = sc; td = d; target = q; }
   }
+  ai.tgt = target ? target.n : 0;
+  if (target && K.team >= 1) r.intel[b.team] = { x: target.x, z: target.z, y: target.y || 0, t };      // call it out to the team
+  const hurt = K.team >= 2 && b.hp < 38;
   ai.repath -= dt;
   if (ai.repath <= 0) {
-    ai.repath = 0.9 + Math.random() * 0.6;
+    ai.repath = 0.8 + Math.random() * 0.6;
     const mg = modeGoal(r, b);
     let goal = null;
-    if (target) { if (mg && (mg.carry || Math.random() < 0.45)) goal = mg; else if (td > 13) goal = target; }
-    else if (mg) goal = mg;
-    else {
-      let e = null, ed = 1e9;
-      for (const q of r.players.values()) if (q.alive && isEnemy(r, b, q)) { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d < ed) { ed = d; e = q; } }
-      if (e && Math.random() < 0.75) goal = e;
-      else { if (!ai.poi || Math.random() < 0.3) { const p = M.POI[Math.floor(Math.random() * M.POI.length)]; ai.poi = { x: p[0], z: p[1], y: p[2] }; } goal = ai.poi; }
+    if (hurt && target && mates.length) {            // fall back to the closest ally
+      let a = null, ad = 1e9; for (const m of mates) { const d = Math.hypot(m.x - b.x, m.z - b.z); if (d < ad) { ad = d; a = m; } }
+      if (a && ad > 3) goal = { x: a.x, z: a.z, y: a.y || 0 };
+    }
+    if (!goal) {
+      if (target) { if (mg && (mg.carry || Math.random() < 0.45)) goal = mg; else if (td > 13) goal = flank(target); }
+      else if (mg) goal = mg;
+      else {
+        const intel = r.intel[b.team];
+        if (intel && t - intel.t < 6 && K.team >= 1) goal = flank(intel);                 // a teammate saw someone: go there
+        else {
+          let e = null, ed = 1e9;
+          for (const q of r.players.values()) if (q.alive && isEnemy(r, b, q)) { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d < ed) { ed = d; e = q; } }
+          if (e && Math.random() < 0.6) goal = flank(e);
+          else { if (!ai.poi || Math.random() < 0.3) ai.poi = pickSpot(r, b, K); goal = ai.poi; }
+        }
+      }
     }
     ai.path = goal ? M.path(M.nearestNode(b.x, b.z, b.y), M.nearestNode(goal.x, goal.z, goal.y || 0)) : [];
     ai.goal = goal;
+  }
+  // Archmage and Grand Master come in from the side (each bot has its own lane)
+  function flank(e) {
+    if (K.team < 3 || !ai.lane) return { x: e.x, z: e.z, y: e.y || 0 };
+    const dx = e.x - b.x, dz = e.z - b.z, L = Math.hypot(dx, dz) || 1; if (L < 10) return { x: e.x, z: e.z, y: e.y || 0 };
+    return { x: e.x - dz / L * ai.lane * 7, z: e.z + dx / L * ai.lane * 7, y: e.y || 0 };
   }
   while (ai.path.length && Math.hypot(ai.path[0].x - b.x, ai.path[0].z - b.z) < 0.8 && Math.abs(ai.path[0].y - b.y) < 1.2) ai.path.shift();
   let mx = 0, mz = 0;
   if (ai.path.length) { const n = ai.path[0]; const dx = n.x - b.x, dz = n.z - b.z, L = Math.hypot(dx, dz) || 1; mx = dx / L; mz = dz / L; }
   else if (ai.goal && Math.hypot(ai.goal.x - b.x, ai.goal.z - b.z) > 0.6) { const dx = ai.goal.x - b.x, dz = ai.goal.z - b.z, L = Math.hypot(dx, dz) || 1; mx = dx / L; mz = dz / L; }
-  ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafe = Math.random() < 0.5 ? -1 : 1; ai.strafeT = 0.7 + Math.random() * 1.3; }
+  ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafe = Math.random() < 0.5 ? -1 : 1; ai.strafeT = (K.team >= 3 ? 0.45 : 0.7) + Math.random() * 1.2; }
   if (target) {
     ai.react += dt;
     const dx = target.x - b.x, dz = target.z - b.z, L = Math.hypot(dx, dz) || 1;
-    if (!ai.path.length) { const back = td < 6 ? -0.5 : 0; mx = dx / L * back - dz / L * ai.strafe * 0.8; mz = dz / L * back + dx / L * ai.strafe * 0.8; }
+    if (!ai.path.length) { const back = td < 6 || hurt ? -0.5 : 0; const st = K.team ? 0.8 : 0.3; mx = dx / L * back - dz / L * ai.strafe * st; mz = dz / L * back + dx / L * ai.strafe * st; }
     b.ry = Math.atan2(dx, dz);
-    if (ai.react > 0.35 && Math.random() < 0.3 && canFight(r, t)) {
-      const spread = 0.045 + Math.random() * 0.05, dist = Math.max(1, td);
-      const aimY = (target.y || 0) + (Math.random() < 0.25 ? 1.5 : 0.75) + (Math.random() - 0.5) * dist * spread;
+    if (ai.react > K.react && Math.random() < K.fire && canFight(r, t)) {
+      const spread = K.spread[0] + Math.random() * K.spread[1], dist = Math.max(1, td);
+      const aimY = (target.y || 0) + (Math.random() < K.hs ? 1.5 : 0.75) + (Math.random() - 0.5) * dist * spread;
       const side = (Math.random() - 0.5) * 2 * dist * spread;
       shoot(r, b, target.x - dz / L * side, aimY, target.z + dx / L * side, 0);
     }
-    if (b.onGround && Math.random() < 0.008) b.vy = 7.4;
-    ai.crouchT = (ai.crouchT || 0) - dt; if (ai.crouchT <= 0) { b.crouch = Math.random() < 0.3; ai.crouchT = 1.2 + Math.random() * 1.8; }
-  } else { ai.react = 0; b.crouch = false; if (mx || mz) b.ry = Math.atan2(mx, mz); }
+    // Grand Master: dodge sideways (blink) when hurt in a duel
+    if (K.team >= 4 && b.hp < 55 && ai.dash <= 0 && blink(r, b)) { ai.dash = 0.22; ai.dashX = -dz / L * ai.strafe; ai.dashZ = dx / L * ai.strafe; }
+    if (K.team >= 1 && b.onGround && Math.random() < 0.008) b.vy = 7.4;
+    ai.crouchT = (ai.crouchT || 0) - dt; if (ai.crouchT <= 0) { b.crouch = K.team >= 1 && Math.random() < 0.3; ai.crouchT = 1.2 + Math.random() * 1.8; }
+  } else { ai.react = Math.max(0, ai.react - dt); b.crouch = false; if (mx || mz) b.ry = Math.atan2(mx, mz); }
   if (r.roundEndAt) { mx = mz = 0; }
   const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
-  const sp = RULES.speed * 0.85 * (b.crouch ? RULES.crouchSpeed : 1) * M.slowAt(b) * dt, ox = b.x, oz = b.z;
+  let sp = RULES.speed * K.speed * (b.crouch ? RULES.crouchSpeed : 1) * M.slowAt(b) * dt; const ox = b.x, oz = b.z;
+  if (ai.dash > 0) { ai.dash -= dt; mx = ai.dashX; mz = ai.dashZ; sp = RULES.blink.dist / 0.22 * dt; }
   M.step(b, mx * sp, mz * sp, dt);
-  b.moving = L > 0.1; b.air = !b.onGround;
+  b.moving = L > 0.1 || ai.dash > 0; b.air = !b.onGround;
   // stuck on something: pick a new route and hop
   if (b.moving && Math.hypot(b.x - ox, b.z - oz) < sp * 0.25) { ai.stuckT += dt; if (ai.stuckT > 0.5) { ai.stuckT = 0; ai.repath = 0; ai.path = []; if (b.onGround) b.vy = 7.4; } } else ai.stuckT = 0;
+}
+// where to go when nobody is in sight: the learned strong spots, away from the learned death traps (Novices just wander)
+function pickSpot(r, b, K) {
+  const M = MAP(r); let best = null, bs = -1e9;
+  for (const p of M.POI) {
+    let sc = Math.random() * 3;
+    if (K.team >= 2) sc += learnAt(r, 'k', p[0], p[1]) * 0.6 - learnAt(r, 'd', p[0], p[1]) * (b.hp < 60 ? 0.7 : 0.35);
+    if (sc > bs) { bs = sc; best = p; }
+  }
+  return best ? { x: best[0], z: best[1], y: best[2] } : null;
 }
 
 /* ---------------- main loop ---------------- */
@@ -370,6 +473,7 @@ function roomTick(r, t) {
   if (++r.tickN % SNAP_EVERY === 0) {
     const ps = [...r.players.values()].map(p => [p.n, r2(p.x), r2(p.z), r2(p.ry), Math.round(p.hp), (p.alive ? 1 : 0) | (p.moving ? 2 : 0) | (p.castT > 0 ? 4 : 0) | (p.protT > 0 ? 8 : 0) | (p.air ? 16 : 0) | (p.crouch ? 32 : 0), r2(p.y), p.k]);
     toRoom(r, 's', { l: Math.max(0, Math.round(r.endsAt - t)), p: ps, m: objState(r, t) });
+    if (r.rec) { r.rec.f.push({ t, p: ps.map(a => a.slice(0, 7)) }); if (r.rec.f.length > 5400) r.rec.f.splice(0, 600); }
   }
 }
 setInterval(() => { const t = now(); for (const r of rooms.values()) roomTick(r, t); }, TICK * 1000);
