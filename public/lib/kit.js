@@ -428,6 +428,8 @@ function hueTex(t,deg,sat=1,light=1,key){const k=key+'|'+deg+'|'+sat+'|'+light;i
 const ROBE_HUE=[[-70,140,1.3,-120],[150,-110,1.5,110],[60,-20,1.3,15],[0,0,1,-50],[-170,-150,1.4,150],[110,-70,1.3,70]];
 const HAIR_COLORS=[['Brown',0x7a4a2e],['Black',0x2a2228],['Blonde',0xf3d27a],['Copper',0xd8642c],['Silver',0xe4e4ee],['Pink',0xff8fc8],['Blue',0x5fa6ff],['Violet',0xa06cff]];
 const HAIR_STYLES=['Short','Messy','Bob','Pigtails','Ponytail','Long'];
+// skin tones: multiplied over the painted (light) skin
+const SKIN_TONES=[['Porcelain',0xffffff],['Light',0xf6dcc6],['Tan',0xe6b892],['Olive',0xcf9a6c],['Brown',0xa86c46],['Deep',0x7a4a30]];
 const CHARS=[{id:'mage',name:'Mage'},{id:'monk',name:'Monk'},{id:'necro',name:'Necromancer'}];
 const CHSTAFF={};function chStaff(cls){if(CHSTAFF[cls])return CHSTAFF[cls];const g=cgeo(cls+'_staff').clone();
   // the staff is modelled at the origin: keep it as is, makeChar grips it upright
@@ -451,13 +453,14 @@ function makeChibi(skin,look={}){
   const lam=(map,o={})=>new THREE.MeshLambertMaterial(Object.assign({map,side:THREE.DoubleSide},o));
   const mats=[];
   const skinned=(part,map,kind)=>{const m=lam(map);mats.push(m);const sm=new THREE.SkinnedMesh(CRIG.wgeo(part,kind),m);sm.frustumCulled=false;sm.castShadow=true;body.add(sm);sm.bind(skel);return sm;};
-  skinned('body',CTX.skin);
+  const tone=SKIN_TONES[clamp(look.st|0,0,SKIN_TONES.length-1)][1];
+  const bodyM=skinned('body',CTX.skin).material;bodyM.color.setHex(tone);
   if(cls==='mage'){skinned('mage_feet',hueTex(CTX.mage_body,hue,sat,1,'mb'));skinned('mage_robe',hueTex(CTX.mage_body,hue,sat,1,'mb'),'cloth');skinned('mage_cloak',hueTex(CTX.mage_cloak,hue,sat,1,'mc'),'cape');}
   else if(cls==='necro'){skinned('necro_feet',hueTex(CTX.necro_body,hue,sat*1.2,1.1,'nb'));skinned('necro_robe',hueTex(CTX.necro_body,hue,sat*1.2,1.1,'nb'),'cloth');}
   else{skinned('monk_boots',CTX.monk_boots);skinned('monk_robe',hueTex(CTX.monk_body,hue,sat,1,'kb'),'cloth');skinned('monk_cloak',hueTex(CTX.monk_cloak,hue,sat,1,'kc'),'cape');}
   // rigid pieces ride on the head bone
   const head=new THREE.Group();const hb=bones.Head;hb.updateMatrixWorld(true);
-  const faceM=lam(CTX.face);mats.push(faceM);head.add(new THREE.Mesh(cgeo('head'),faceM));
+  const faceM=lam(CTX.face,{color:tone});mats.push(faceM);head.add(new THREE.Mesh(cgeo('head'),faceM));
   const eyeMap=CTX.eyes.clone();eyeMap.needsUpdate=true;const eyeM=new THREE.MeshBasicMaterial({color:0x24182c,alphaMap:eyeMap,transparent:true,alphaTest:.5,side:THREE.DoubleSide});
   head.add(new THREE.Mesh(cgeo('eyes'),eyeM));const featM=new THREE.MeshBasicMaterial({color:0x5a3428,alphaMap:CTX.eyes,transparent:true,alphaTest:.5,side:THREE.DoubleSide});head.add(new THREE.Mesh(cgeo('brows'),featM),new THREE.Mesh(cgeo('mouth'),featM));
   const hairMesh=hs===0?'hair_short':hs===1?'hair_messy':'hair_bob';const hairM=lam(CTX[hairMesh],{color:hc});head.add(new THREE.Mesh(cgeo(hairMesh),hairM));
@@ -474,6 +477,6 @@ function makeChibi(skin,look={}){
     tick(dt,s){T+=dt*(4+s.walk*6);for(const [i,p] of piv.entries()){const k=p.userData.swing;p.rotation.z=Math.sin(T+i*1.7)*.12*k*(.4+s.walk);p.rotation.x=.25*s.walk*k+Math.sin(T*.5+i)*.05+s.air*.4*k;}}});
   return ch;}
 function makeAvatar(skin,look){return makeChibi(skin,look||{});}
-  Object.assign(kit,{THREE,makeWizard,makeChibi,makeAvatar,SKINS,TEX_GLOW,TEX_STAR,HAIR_COLORS,HAIR_STYLES,CHARS});
+  Object.assign(kit,{THREE,makeWizard,makeChibi,makeAvatar,SKINS,TEX_GLOW,TEX_STAR,HAIR_COLORS,HAIR_STYLES,SKIN_TONES,CHARS});
   return kit;
 }

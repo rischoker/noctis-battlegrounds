@@ -77,9 +77,9 @@ function newPlayer(r, o) {
     look: { c: 0, h: 0, hc: 0 }, cdBolt: 0, cdBlink: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, hs: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
 }
 const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, skin: p.skin, look: p.look, team: p.team, bot: p.bot, connected: p.connected }));
-// character: 0 mage, 1 monk, 2 necromancer · hair style 0-5 · hair colour 0-7
-const cleanLook = l => { l = l || {}; const i = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v) || 0))); return { c: i(l.c, 2), h: i(l.h, 5), hc: i(l.hc, 7) }; };
-const randLook = () => ({ c: Math.floor(Math.random() * 3), h: Math.floor(Math.random() * 6), hc: Math.floor(Math.random() * 8) });
+// character: 0 mage, 1 monk, 2 necromancer · hair style 0-5 · hair colour 0-7 · skin tone 0-5
+const cleanLook = l => { l = l || {}; const i = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v) || 0))); return { c: i(l.c, 2), h: i(l.h, 5), hc: i(l.hc, 7), st: i(l.st, 5) }; };
+const randLook = () => ({ c: Math.floor(Math.random() * 3), h: Math.floor(Math.random() * 6), hc: Math.floor(Math.random() * 8), st: Math.floor(Math.random() * 6) });
 function pushRoster(r) { io.to('room:' + r.code).emit('roster', { players: rosterOf(r), phase: r.phase, cfg: cfgOf(r) }); }
 const toRoom = (r, ev, d) => io.to('room:' + r.code).emit(ev, d);
 const toPlayer = (p, ev, d) => { if (p.sid) io.to(p.sid).emit(ev, d); };

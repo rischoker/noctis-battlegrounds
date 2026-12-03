@@ -105,9 +105,23 @@ body.ffa .team h3{color:var(--ink)!important}body.ffa #tA,body.ffa #tB{border-co
 #vs.on{opacity:1}#vs b{font-size:clamp(40px,4vw,64px);letter-spacing:.08em}#vs span{display:block;font-family:var(--body);font-size:22px;letter-spacing:.3em;color:var(--dim)}
 .slashbar{position:absolute;left:-10%;right:-10%;height:120px;top:14%;transform:skewY(-4deg) scaleX(0);transform-origin:left;transition:transform .45s cubic-bezier(.2,.8,.2,1);opacity:.22}
 .slashbar.on{transform:skewY(-4deg) scaleX(1)}
+#arcadeBtn{position:fixed;z-index:30;top:calc(10px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:.08em;color:#ece8e1;background:#0f1923cc;border:1px solid #ffffff2e;padding:5px 14px 3px;text-decoration:none;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);opacity:.85}
+#arcadeBtn:hover{opacity:1;border-color:#ffcf6b}
+#wm{position:fixed;z-index:29;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(5px + env(safe-area-inset-bottom,0px));font-size:11px;font-weight:700;color:#fff;opacity:.38;pointer-events:none;letter-spacing:.02em;text-shadow:0 1px 2px #000;font-family:'Barlow Condensed',sans-serif}
+body.match #arcadeBtn,body.match #wm{display:none}
+#arcadeBtn{top:auto;bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 </style>
 </head>
 <body>
+<a id="arcadeBtn" href="https://rischoker-arcade.onrender.com/">⟵ ARCADE</a>
+<div id="wm">© 2026 Leonardo Pérez Espinosa · Rischoker Arcade · Original game concept. All rights reserved.</div>
+<script>
+// back to the arcade: inside the hub (iframe) ask it to close the game, otherwise go back to the page we came from
+(function(){const IN_HUB=window.top!==window.self;const a=document.getElementById('arcadeBtn');
+  try{if(/rischoker-arcade\.onrender\.com/.test(document.referrer))a.href=document.referrer;}catch(e){}
+  a.addEventListener('click',e=>{if(IN_HUB){e.preventDefault();try{parent.postMessage({type:'arcade:close'},'*');}catch(_){}}});
+  window.hubMsg=m=>{if(IN_HUB)try{parent.postMessage(m,'*');}catch(e){}};})();
+</script>
 <canvas id="c"></canvas>
 <section id="start"><h1>NOCTIS<small>BATTLEGROUNDS</small></h1><div id="bar"><i></i></div><button class="btn hidden" id="openBtn">OPEN THE ARENA</button><div class="lbl" id="loadTxt">Loading…</div><div class="lbl" style="position:absolute;bottom:18px;letter-spacing:.2em;font-size:12px">Characters by José Saavedra · Props KayKit &amp; Kenney</div></section>
 
@@ -213,7 +227,7 @@ function confetti(col){conf.visible=true;CONF.length=0;const cs=[C(col),C('#ffff
 function confUpdate(dt,t){if(!conf.visible)return;for(let i=0;i<CONF.length;i++){const c=CONF[i];c.y+=c.vy*dt;c.r+=c.vr*dt;if(c.y<-.2)c.y=7+Math.random()*3;_p.set(c.x+Math.sin(t*1.3+c.sw)*.3,c.y,c.z);_e.set(c.r,c.r*.7,c.r*.3);_q.setFromEuler(_e);_m4.compose(_p,_q,_s);conf.setMatrixAt(i,_m4);}conf.instanceMatrix.needsUpdate=true;}
 
 let KIT,cat=null;
-KIT=await loadKit({cat:true},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';});
+KIT=await loadKit({cat:true},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';window.hubMsg&&hubMsg({type:'arcade:progress',value:k});});window.hubMsg&&hubMsg({type:'arcade:ready'});
 cat=KIT.makeCat();cat.root.scale.setScalar(.42);cat.root.position.set(0,0,0);scene.add(cat.root);cat.hover=.25;
 $('loadTxt').textContent='Click to open the arena (enables sound)';show('openBtn');
 

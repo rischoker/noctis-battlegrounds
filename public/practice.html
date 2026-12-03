@@ -34,12 +34,18 @@ input:focus{border-color:var(--red)}
 /* lobby */
 #lobby{justify-content:flex-end;background:linear-gradient(transparent 45%,rgba(15,25,35,.95) 80%);pointer-events:none}
 #lobby>*{pointer-events:auto}
+#lobby{overflow-y:auto;justify-content:safe flex-end;-webkit-overflow-scrolling:touch}#lobby>*{flex-shrink:0}
+@media (orientation:landscape){#lobby{justify-content:safe center!important}}
+/* short screens (phones sideways): tighter picker */
+@media (max-height:460px){#lobby{gap:6px;padding-top:12px;padding-bottom:12px}#myname{font-size:34px}#teamtag .lbl{display:none}#teamName{font-size:20px}
+  .robes .arrow{width:36px;height:36px;font-size:19px}.robes .pick{min-width:130px}.robes .pick span{font-size:17px}.robes .pick small{font-size:10px}
+  #hairCols i,#skinCols i{width:22px;height:22px}}
 #teamtag{position:fixed;top:calc(14px + env(safe-area-inset-top));left:0;right:0;text-align:center}
 #teamtag b{font-family:var(--head);font-size:30px;letter-spacing:.08em;color:var(--team)}
 #myname{font-family:var(--head);font-size:40px;letter-spacing:.05em;line-height:1}
 .robes{display:flex;align-items:center;gap:12px}.robes .pick{min-width:150px;text-align:center}.robes .pick small{display:block;font-size:12px;letter-spacing:.28em;color:var(--dim)}.robes .pick span{font-size:19px;letter-spacing:.08em;text-transform:uppercase}
 .robes .arrow{width:44px;height:44px;font-size:24px}
-#hairCols{display:flex;gap:6px}#hairCols i{width:26px;height:26px;border-radius:50%;border:2px solid #ffffff33;cursor:pointer}#hairCols i.on{border-color:#fff;transform:scale(1.15)}
+#hairCols,#skinCols{display:flex;gap:6px}.swrow{display:flex;align-items:center;gap:10px}.swrow small{font-size:12px;letter-spacing:.28em;color:var(--dim)}#skinCols i{width:26px;height:26px;border-radius:50%;border:2px solid #ffffff33;cursor:pointer}#skinCols i.on{border-color:#fff;transform:scale(1.15)}#hairCols i{width:26px;height:26px;border-radius:50%;border:2px solid #ffffff33;cursor:pointer}#hairCols i.on{border-color:#fff;transform:scale(1.15)}
 body.wiz .hairrow{visibility:hidden}
 .arrow{font-family:var(--head);font-size:30px;width:54px;height:54px;border:1.5px solid var(--line);background:#ffffff0d;color:var(--ink);border-radius:4px}
 #robeName{min-width:120px;text-align:center;font-size:20px;letter-spacing:.1em;text-transform:uppercase}
@@ -103,9 +109,22 @@ body.playing #quit{display:block}
 #rotate b{font-family:var(--head);font-size:40px}
 @media (orientation:portrait){body.playing #rotate{display:flex}}
 @media (orientation:landscape){#lobby{align-items:flex-end;justify-content:center;padding-right:max(6vw,env(safe-area-inset-right));background:linear-gradient(90deg,transparent 38%,rgba(15,25,35,.92) 62%)}#lobby>*{text-align:right}#teamtag{position:static}#lobbyMsg,#install{text-align:right}}
+#arcadeBtn{position:fixed;z-index:30;top:calc(10px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:.08em;color:#ece8e1;background:#0f1923cc;border:1px solid #ffffff2e;padding:5px 14px 3px;text-decoration:none;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);opacity:.85}
+#arcadeBtn:hover{opacity:1;border-color:#ffcf6b}
+#wm{position:fixed;z-index:29;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(5px + env(safe-area-inset-bottom,0px));font-size:11px;font-weight:700;color:#fff;opacity:.38;pointer-events:none;letter-spacing:.02em;text-shadow:0 1px 2px #000;font-family:'Barlow Condensed',sans-serif}
+body.playing #arcadeBtn,body.playing #wm{display:none}
 </style>
 </head>
 <body>
+<a id="arcadeBtn" href="https://rischoker-arcade.onrender.com/">⟵ ARCADE</a>
+<div id="wm">© 2026 Leonardo Pérez Espinosa · Rischoker Arcade · Original game concept. All rights reserved.</div>
+<script>
+// back to the arcade: inside the hub (iframe) ask it to close the game, otherwise go back to the page we came from
+(function(){const IN_HUB=window.top!==window.self;const a=document.getElementById('arcadeBtn');
+  try{if(/rischoker-arcade\.onrender\.com/.test(document.referrer))a.href=document.referrer;}catch(e){}
+  a.addEventListener('click',e=>{if(IN_HUB){e.preventDefault();try{parent.postMessage({type:'arcade:close'},'*');}catch(_){}}});
+  window.hubMsg=m=>{if(IN_HUB)try{parent.postMessage(m,'*');}catch(e){}};})();
+</script>
 <canvas id="c"></canvas>
 
 <section id="loading" class="screen"><h1 class="brand">NOCTIS<small>BATTLEGROUNDS</small></h1><div id="bar"><i></i></div><div class="lbl" id="loadTxt">Loading magic…</div></section>
@@ -123,6 +142,7 @@ body.playing #quit{display:block}
   <div class="robes"><button class="arrow" data-lk="c-">◀</button><div class="pick"><small>CHARACTER</small><span id="pkC">Mage</span></div><button class="arrow" data-lk="c+">▶</button></div>
   <div class="robes hairrow"><button class="arrow" data-lk="h-">◀</button><div class="pick"><small>HAIR</small><span id="pkH">Short</span></div><button class="arrow" data-lk="h+">▶</button></div>
   <div class="hairrow" id="hairCols"></div>
+  <div class="swrow"><small>SKIN</small><div id="skinCols"></div></div>
   <div class="robes"><button class="arrow" id="prev">◀</button><div class="pick"><small>ROBE · SPELL</small><span id="robeName">Emerald</span></div><button class="arrow" id="next">▶</button></div>
   <div class="botrow"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
   <span class="lbl" style="margin-left:14px">Enemies</span><button class="arrow sm" data-b="B-">−</button><b id="nB">0</b><button class="arrow sm" data-b="B+">+</button></div>
@@ -202,8 +222,8 @@ const MULTI_TXT=m=>m>=5?'RAMPAGE':m===4?'ULTRA KILL':m===3?'TRIPLE KILL':m===2?'
 // kills in a row without dying
 const STREAK_TXT=s=>s===5?{key:'spree',txt:'KILLING SPREE'}:s===8||(s>8&&s%4===0)?{key:'godlike',txt:'GODLIKE'}:null;
 /* ---------- load assets ---------- */
-const KIT=await loadKit({},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';});
-const {makeWizard,makeAvatar,SKINS,TEX_GLOW,HAIR_COLORS,HAIR_STYLES,CHARS}=KIT;
+const KIT=await loadKit({},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';window.hubMsg&&hubMsg({type:'arcade:progress',value:k});});window.hubMsg&&hubMsg({type:'arcade:ready'});
+const {makeWizard,makeAvatar,SKINS,TEX_GLOW,HAIR_COLORS,HAIR_STYLES,SKIN_TONES,CHARS}=KIT;
 show('loading',false);
 
 /* ---------- arena scene ---------- */
@@ -227,9 +247,9 @@ function setLobbyWizard(skin,team){if(lobbyWiz)lobbyScene.remove(lobbyWiz.root);
 /* ---------- players ---------- */
 const S={n:0,pid:null,code:null,phase:'join',team:'A',skin:0,name:'',rules:null,roster:[],me:null,mode:'tdm',obj:null,look:(()=>{try{const l=JSON.parse(localStorage.getItem('nbg_look')||'null');if(l&&l.v===2)return l;}catch(e){}return {c:0,h:0,hc:0};})(),
   pos:{x:0,z:0,y:0,vy:0,onGround:true},y:0,vy:0,yaw:0,pitch:.18,hp:100,alive:false,lastSend:0,cdBolt:0,cdBlink:0,killer:null,deadUntil:0,moving:false};
-const lookKey=l=>l?[l.c,l.h,l.hc].join():'';
+const lookKey=l=>l?[l.c,l.h,l.hc,l.st|0].join():'';
 const ENT=new Map(); // n -> entity
-window.__nbg={S,ENT,get BEAMS(){return BEAMS},get camera(){return camera}};
+window.__nbg={S,ENT,get BEAMS(){return BEAMS},get camera(){return camera},get AST(){return AST}};
 const foe=e=>!!e&&e.n!==S.n&&(S.mode==='ffa'||e.team!==S.team);const allyKey=()=>S.mode==='ffa'?'ffa':S.team;
 const colOfEnt=(team,skin)=>S.mode==='ffa'?SPELLCOL[skin]||'#fff':TEAM[team].color;
 const posOf=n=>{const e=ENT.get(n);return e&&(e.alive||n===S.n)?{x:e.x,y:e.y||0,z:e.z}:null;};
@@ -387,12 +407,15 @@ function countdown(n){let k=n;const step=()=>{$('center').innerHTML=k>3?'<span s
 function enterLobby(){S.phase='lobby';S.live=false;S.alive=false;document.body.classList.remove('playing');show('lobby');show('hud',false);show('ctrl',false);show('dead',false);show('end',false);updateLobbyUI();installHint();
   for(const b of BEAMS){scene.remove(b.outer,b.inner,b.orb);}BEAMS.length=0;}
 function updateLobbyUI(){$('nA').textContent=S.roster.filter(p=>p.bot&&p.team==='A').length;$('nB').textContent=S.roster.filter(p=>p.bot&&p.team==='B').length;$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · EVERY WIZARD FOR HIMSELF':TEAM[S.team].name;$('myname').textContent=S.name.toUpperCase();$('robeName').textContent=SKINS[S.skin].name+' · '+SKINS[S.skin].spellName;
-  const L=S.look;$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));}
+  const L=S.look;$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));[...$('skinCols').children].forEach((el,i)=>el.classList.toggle('on',i===(L.st|0)));}
 // character, hair style and hair colour (kept on the phone for next time)
 $('hairCols').innerHTML=HAIR_COLORS.map(([n,c])=>`<i title="${n}" style="background:#${c.toString(16).padStart(6,'0')}"></i>`).join('');
 function setLook(ch){Object.assign(S.look,ch,{v:2});try{localStorage.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}socket.emit('look',S.look);setLobbyWizard(S.skin,S.team);updateLobbyUI();}
 document.querySelectorAll('[data-lk]').forEach(b=>b.onclick=()=>{const k=b.dataset.lk[0],d=b.dataset.lk[1]==='+'?1:-1;const n=k==='c'?CHARS.length:HAIR_STYLES.length;setLook({[k]:(S.look[k]+d+n)%n});});
 [...$('hairCols').children].forEach((el,i)=>el.onclick=()=>setLook({hc:i}));
+// skin swatches: the painted skin tinted by each tone
+$('skinCols').innerHTML=SKIN_TONES.map(([n,c])=>{const k=new THREE.Color(0xf7dccb).multiply(new THREE.Color(c));return `<i title="${n}" style="background:#${k.getHexString()}"></i>`;}).join('');
+[...$('skinCols').children].forEach((el,i)=>el.onclick=()=>setLook({st:i}));
 document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const [t,op]=[b.dataset.b[0],b.dataset.b[1]];socket.emit('host:bot',op==='+'?{add:true,team:t}:{team:t});});
 $('go').onclick=()=>{ac();socket.emit('host:start');};
 $('pModes').onclick=e=>{const b=e.target.closest('[data-mode]');if(b)socket.emit('host:config',{mode:b.dataset.mode});};$('pMaps').onclick=e=>{const b=e.target.closest('[data-map]');if(b)socket.emit('host:config',{map:b.dataset.map});};
@@ -414,7 +437,7 @@ function showEnd(r){S.phase='end';S.alive=false;document.body.classList.remove('
 const IN={mx:0,mz:0,fire:false,stickId:null,lookId:null,fireId:null,sx:0,sy:0,lx:0,ly:0,keys:{}};
 const ctrl=$('ctrl'),stick=$('stick'),knob=$('knob');const LOOK_TOUCH=.0055,LOOK_MOUSE=.0028,PITCH_MIN=-.22,PITCH_MAX=.42;
 // look input only moves a target; the camera eases toward it every frame (no jumps, less dizziness)
-function look(dx,dy,mouse=false){const k=mouse?LOOK_MOUSE:LOOK_TOUCH;dx=clamp(dx,-90,90);dy=clamp(dy,-90,90);
+function look(dx,dy,mouse=false){const k=(mouse?LOOK_MOUSE:LOOK_TOUCH)*(mouse?1:AST.fric);dx=clamp(dx,-90,90);dy=clamp(dy,-90,90);if(!mouse&&(dx||dy))AST.lookT=performance.now()/1000;
   S.yawT=(S.yawT??S.yaw)-dx*k;S.pitchT=clamp((S.pitchT??S.pitch)+dy*k*.7,PITCH_MIN,PITCH_MAX);}
 ctrl.addEventListener('touchstart',e=>{for(const t of e.changedTouches){const el=t.target.closest('.abtn');
     if(el&&(el.id==='fire'||el.id==='fire2')){IN.fire=true;IN.fireId=t.identifier;IN.lx=t.clientX;IN.ly=t.clientY;tryCast();continue;}
@@ -437,20 +460,32 @@ addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl||(IN.mous
 const _rd=V();
 function aimPoint(){camera.getWorldDirection(_rd);const o=camera.position;const r=traceLocal(o,_rd,80,S.n);
   return {p:o.clone().addScaledVector(_rd,r.t),ent:foe(r.ent)?r.ent:null,head:r.head};}
-/* ---------- recoil / spread ---------- */
-function curSpread(){return (.002+(S.bloom||0)*.05)*(S.crouch?.55:1)+(S.moving?.012:0)+(S.pos.onGround?0:.045);}
-/* ---------- touch aim assist: the enemy closest to the crosshair (phones only) ---------- */
-function aimTarget(){const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw);let best=null,bestA=1e9;
-  for(const e of ENT.values()){if(!foe(e)||!e.alive||!e.g.visible)continue;const dx=e.x-S.pos.x,dz=e.z-S.pos.z,d=Math.hypot(dx,dz);if(d>30||d<.5)continue;
-    const ang=Math.acos(clamp((dx*fx+dz*fz)/d,-1,1));const lim=.06+.7/d;if(ang>lim)continue;if(!A.los(S.pos.x,S.y+1.35,S.pos.z,e.x,(e.y||0)+.9,e.z))continue;if(ang<bestA){bestA=ang;best=e;}}
-  return best;}
+/* ---------- spread: no recoil, spells go where the crosshair is (only a little looser in mid-air) ---------- */
+function curSpread(){return S.pos.onGround?0:.02;}
+/* ---------- soft aim assist (phones only) ----------
+   When an enemy is near the crosshair and you are moving, looking or casting, the view turns gently toward
+   him and the look slows down over him. It never fires for you and never snaps: the spell still goes
+   exactly where the crosshair is. */
+const AST={fric:1,lookT:0,tg:null,scanT:0,k:0};
+const _cd=V();
+function aimAssist(dt,now){AST.fric=1;if(FINE||!S.alive||!S.live)return;
+  camera.getWorldDirection(_cd);const cy=Math.atan2(_cd.x,_cd.z);const cx=camera.position.x,cz=camera.position.z;
+  // pick the best target ~10 times a second (line of sight checks are not free)
+  AST.scanT-=dt;if(AST.scanT<=0){AST.scanT=.1;AST.tg=null;let best=1e9;
+    for(const e of ENT.values()){if(!foe(e)||!e.alive||!e.g.visible)continue;const dx=e.x-cx,dz=e.z-cz,d=Math.hypot(dx,dz);if(d>32||d<1)continue;
+      let err=Math.atan2(dx,dz)-cy;err=Math.atan2(Math.sin(err),Math.cos(err));const lim=.07+1.1/d;if(Math.abs(err)>lim)continue;
+      if(!A.los(S.pos.x,S.y+1.35,S.pos.z,e.x,(e.y||0)+1.0,e.z))continue;const sc=Math.abs(err)/lim;if(sc<best){best=sc;AST.tg=e;}}}
+  const e=AST.tg;if(!e||!e.alive){AST.k=0;return;}
+  const dx=e.x-cx,dz=e.z-cz,d=Math.hypot(dx,dz);let err=Math.atan2(dx,dz)-cy;err=Math.atan2(Math.sin(err),Math.cos(err));const lim=.07+1.1/d;const near=Math.max(0,1-Math.abs(err)/lim);
+  AST.fric=1-.45*near;   // slow the look down over the target
+  // turn toward him only while the player is doing something (moving, looking or casting)
+  const active=S.moving||IN.fire||now-AST.lookT<.25;AST.k+=((active?1:0)-AST.k)*Math.min(1,dt*6);
+  if(AST.k>.01&&near>0)S.yawT=(S.yawT??S.yaw)+err*(1-Math.exp(-dt*3.2))*Math.min(1,near*1.6)*AST.k;}
 function tryCast(){if(!S.alive||S.phase!=='match'||!S.live)return;const t=performance.now()/1000;if(t<S.cdBolt)return;S.cdBolt=t+(S.rules?S.rules.bolt.cd:.33);
   const aim=aimPoint();let P=aim.p;
-  if(!FINE&&!aim.ent){const tg=aimTarget();if(tg){P=V(tg.x,(tg.y||0)+.85,tg.z);let da=Math.atan2(tg.x-S.pos.x,tg.z-S.pos.z)-S.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));S.yawT=(S.yawT??S.yaw)+da*.3;}}
-  // recoil: the first spell is precise; spamming spreads the next ones and kicks the view up
   _o.set(S.pos.x,S.y+(S.crouch?.95:1.35),S.pos.z);_d.copy(P).sub(_o);const dist=Math.max(1,_d.length());if(_d.lengthSq()<.1)_d.set(Math.sin(S.yaw),0,Math.cos(S.yaw));_d.normalize();
   const spr=curSpread();if(spr>0){const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*spr;const up=Math.abs(_d.y)>.95?V(1,0,0):V(0,1,0);const u=V().crossVectors(_d,up).normalize(),w=V().crossVectors(u,_d);_d.addScaledVector(u,Math.cos(a)*r).addScaledVector(w,Math.sin(a)*r).normalize();}
-  S.bloom=Math.min(1,(S.bloom||0)+.4);S.lastShot=t;S.kick=Math.min(.14,(S.kick||0)+.022+.02*S.bloom);S.yawT=(S.yawT??S.yaw)+(Math.random()-.5)*.012*S.bloom;
+  S.lastShot=t;
   P=_o.clone().addScaledVector(_d,dist);
   socket.emit('shoot',{x:+P.x.toFixed(2),y:+P.y.toFixed(2),z:+P.z.toFixed(2),lag:Math.round(120+(S.rtt||60))});
   // show my spell at once (the server confirms the hit)
@@ -468,8 +503,8 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
   fpsAcc+=dt;fpsN++;if(fpsAcc>2){const fps=fpsN/fpsAcc;if(fps<38&&quality>.85){quality=Math.max(.85,quality-.15);renderer.setPixelRatio(quality);resize();}fpsAcc=0;fpsN=0;}
   if(S.phase==='lobby'||S.phase==='join'||S.phase==='end'){lobbyRot+=dt*.5;if(lobbyWiz){lobbyWiz.root.rotation.y=Math.sin(lobbyRot)*.6;lobbyWiz.update(dt);}
     const land=innerWidth>innerHeight;lobbyCam.aspect=innerWidth/innerHeight;lobbyCam.position.set(land?1.7:0,1.35,land?5.4:6.2);lobbyCam.lookAt(land?1.7:0,1.0,0);lobbyCam.updateProjectionMatrix();renderer.render(lobbyScene,lobbyCam);return;}
-  // recoil recovers: bloom shrinks 0.3 s after the last spell, the view settles back down
-  {const t=performance.now()/1000;if(t-(S.lastShot||0)>.3)S.bloom=Math.max(0,(S.bloom||0)-dt*2);S.kick=(S.kick||0)*Math.exp(-dt*5);
+  // aim assist + crosshair gap (only opens a little in the air)
+  {aimAssist(dt,now);
    const px=curSpread()/(camera.fov*Math.PI/180)*innerHeight;$('cross').style.setProperty('--g',(5+px).toFixed(1)+'px');}
   // ease the view toward the look target
   {const k=1-Math.exp(-dt*20);if(S.yawT!=null){let d=S.yawT-S.yaw;S.yaw+=d*k;}if(S.pitchT!=null)S.pitch+=(S.pitchT-S.pitch)*k;}
@@ -517,7 +552,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
   fxUpdate(dt);for(const r of RINGS){if(r.t>=r.life){r.m.visible=false;continue;}r.t+=dt;const k=r.t/r.life;r.m.scale.setScalar(.2+r.size*k);r.m.material.opacity=(1-k)*.9;}
   if(ARN)ARN.update(dt,now,S.obj,posOf);
   // camera
-  if(S.alive){const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw);const pv=S.pitch-(S.kick||0),dist=6.2,h=S.y+2.5+pv*1.6-(S.crouch?.45:0),sh=1.0;
+  if(S.alive){const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw);const pv=S.pitch,dist=6.2,h=S.y+2.5+pv*1.6-(S.crouch?.45:0),sh=1.0;
     let cx=S.pos.x-fx*dist-fz*sh,cz=S.pos.z-fz*dist+fx*sh;
     // keep the camera out of walls
     const t=Math.min(1,camRayT(S.pos.x,S.pos.z,cx,cz,h));let hh=h;if(t<1){const k=Math.max(.12,t);cx=S.pos.x+(cx-S.pos.x)*k;cz=S.pos.z+(cz-S.pos.z)*k;hh=S.y+1.6+(h-S.y-1.6)*k;}
