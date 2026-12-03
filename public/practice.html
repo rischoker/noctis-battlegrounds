@@ -37,7 +37,10 @@ input:focus{border-color:var(--red)}
 #teamtag{position:fixed;top:calc(14px + env(safe-area-inset-top));left:0;right:0;text-align:center}
 #teamtag b{font-family:var(--head);font-size:30px;letter-spacing:.08em;color:var(--team)}
 #myname{font-family:var(--head);font-size:40px;letter-spacing:.05em;line-height:1}
-.robes{display:flex;align-items:center;gap:16px}
+.robes{display:flex;align-items:center;gap:12px}.robes .pick{min-width:150px;text-align:center}.robes .pick small{display:block;font-size:12px;letter-spacing:.28em;color:var(--dim)}.robes .pick span{font-size:19px;letter-spacing:.08em;text-transform:uppercase}
+.robes .arrow{width:44px;height:44px;font-size:24px}
+#hairCols{display:flex;gap:6px}#hairCols i{width:26px;height:26px;border-radius:50%;border:2px solid #ffffff33;cursor:pointer}#hairCols i.on{border-color:#fff;transform:scale(1.15)}
+body.wiz .hairrow{visibility:hidden}
 .arrow{font-family:var(--head);font-size:30px;width:54px;height:54px;border:1.5px solid var(--line);background:#ffffff0d;color:var(--ink);border-radius:4px}
 #robeName{min-width:120px;text-align:center;font-size:20px;letter-spacing:.1em;text-transform:uppercase}
 #lobbyMsg{color:var(--dim);font-size:17px;text-align:center}
@@ -117,7 +120,10 @@ body.playing #quit{display:block}
 <section id="lobby" class="screen hidden">
   <div id="teamtag"><div class="lbl">You fight for</div><b id="teamName">ORDER OF ILLUMINATION</b></div>
   <div id="myname">WIZARD</div><div id="modeTag"></div>
-  <div class="robes"><button class="arrow" id="prev">◀</button><div id="robeName">Emerald</div><button class="arrow" id="next">▶</button></div>
+  <div class="robes"><button class="arrow" data-lk="c-">◀</button><div class="pick"><small>CHARACTER</small><span id="pkC">Mage</span></div><button class="arrow" data-lk="c+">▶</button></div>
+  <div class="robes hairrow"><button class="arrow" data-lk="h-">◀</button><div class="pick"><small>HAIR</small><span id="pkH">Short</span></div><button class="arrow" data-lk="h+">▶</button></div>
+  <div class="hairrow" id="hairCols"></div>
+  <div class="robes"><button class="arrow" id="prev">◀</button><div class="pick"><small>ROBE · SPELL</small><span id="robeName">Emerald</span></div><button class="arrow" id="next">▶</button></div>
   <div class="botrow"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
   <span class="lbl" style="margin-left:14px">Enemies</span><button class="arrow sm" data-b="B-">−</button><b id="nB">0</b><button class="arrow sm" data-b="B+">+</button></div>
   <div class="chips" id="pModes"></div><div class="chips" id="pMaps"></div><button class="arrow sm" id="swap" style="width:auto;padding:0 12px;font-size:18px">⇄ SWITCH ORDER</button>
@@ -197,7 +203,7 @@ const MULTI_TXT=m=>m>=5?'RAMPAGE':m===4?'ULTRA KILL':m===3?'TRIPLE KILL':m===2?'
 const STREAK_TXT=s=>s===5?{key:'spree',txt:'KILLING SPREE'}:s===8||(s>8&&s%4===0)?{key:'godlike',txt:'GODLIKE'}:null;
 /* ---------- load assets ---------- */
 const KIT=await loadKit({},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';});
-const {makeWizard,SKINS,TEX_GLOW}=KIT;
+const {makeWizard,makeAvatar,SKINS,TEX_GLOW,HAIR_COLORS,HAIR_STYLES,CHARS}=KIT;
 show('loading',false);
 
 /* ---------- arena scene ---------- */
@@ -215,11 +221,11 @@ const ped=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.25,.3,6),new THREE.Mes
 const pedRing=new THREE.Mesh(new THREE.TorusGeometry(1.15,.03,6,48),new THREE.MeshBasicMaterial({color:0x2ee6d6}));pedRing.rotation.x=Math.PI/2;lobbyScene.add(pedRing);
 const lobbyCam=new THREE.PerspectiveCamera(40,1,.1,50);
 let lobbyWiz=null;
-function setLobbyWizard(skin,team){if(lobbyWiz)lobbyScene.remove(lobbyWiz.root);lobbyWiz=makeWizard(skin);lobbyWiz.root.scale.setScalar(1.4);lobbyScene.add(lobbyWiz.root);
+function setLobbyWizard(skin,team){if(lobbyWiz)lobbyScene.remove(lobbyWiz.root);lobbyWiz=makeAvatar(skin,S.look);document.body.classList.toggle('wiz',!(S.look&&S.look.c>0));lobbyWiz.root.scale.setScalar(1.4);lobbyScene.add(lobbyWiz.root);
   const col=TEAM[team].color;rim.color.set(col);pedRing.material.color.set(col);document.documentElement.style.setProperty('--team',col);}
 
 /* ---------- players ---------- */
-const S={n:0,pid:null,code:null,phase:'join',team:'A',skin:0,name:'',rules:null,roster:[],me:null,mode:'tdm',obj:null,
+const S={n:0,pid:null,code:null,phase:'join',team:'A',skin:0,name:'',rules:null,roster:[],me:null,mode:'tdm',obj:null,look:(()=>{try{const l=JSON.parse(localStorage.getItem('nbg_look')||'null');if(l&&l.c!=null)return l;}catch(e){}return {c:1,h:0,hc:0};})(),
   pos:{x:0,z:0,y:0,vy:0,onGround:true},y:0,vy:0,yaw:0,pitch:.18,hp:100,alive:false,lastSend:0,cdBolt:0,cdBlink:0,killer:null,deadUntil:0,moving:false};
 const ENT=new Map(); // n -> entity
 window.__nbg={S,ENT,get BEAMS(){return BEAMS},get camera(){return camera}};
@@ -234,22 +240,22 @@ function nameTag(name,col,ally){const c=document.createElement('canvas');c.width
   let last=-1;sp.userData.draw=hp=>{hp=ally?Math.round(hp):100;if(hp===last)return;last=hp;g.clearRect(0,0,256,64);g.font='700 30px "Barlow Condensed",sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0f1923';g.strokeText(name.toUpperCase(),128,30);g.fillStyle=col;g.fillText(name.toUpperCase(),128,30);
     if(ally){g.fillStyle='#0f1923aa';g.fillRect(48,42,160,10);g.fillStyle=col;g.fillRect(50,44,156*clamp(hp/100,0,1),6);}t.needsUpdate=true;};sp.userData.draw(100);return sp;}
 function ensureEnt(info){let e=ENT.get(info.n);
-  if(e&&(e.skin!==info.skin||e.team!==info.team||e.allyOf!==allyKey())){scene.remove(e.g);ENT.delete(info.n);e=null;}
+  const lk=JSON.stringify(info.look||{});if(e&&(e.skin!==info.skin||e.team!==info.team||e.lk!==lk||e.allyOf!==allyKey())){scene.remove(e.g);ENT.delete(info.n);e=null;}
   if(e){e.name=info.name;return e;}
-  const g=new THREE.Group();const w=makeWizard(info.skin);w.root.scale.setScalar(1.15);g.add(w.root);
+  const g=new THREE.Group();const w=makeAvatar(info.skin,info.look);w.root.scale.setScalar(1.15);g.add(w.root);
   const ring=new THREE.Mesh(new THREE.RingGeometry(.48,.62,24),new THREE.MeshBasicMaterial({color:colOfEnt(info.team,info.skin),transparent:true,opacity:.85,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.03;g.add(ring);
   const ally=S.mode!=='ffa'&&info.team===S.team;const tag=info.n===S.n?null:nameTag(info.name,ally?TEAM[info.team].color:S.mode==='ffa'?'#ff4655':TEAM[info.team].color,ally);if(tag){tag.position.y=2.05;g.add(tag);}
   // hitbox preview (press H): body and head+hat cylinders, exactly what the server tests
   const hb=new THREE.Group();hb.visible=false;const cylM=(c)=>new THREE.MeshBasicMaterial({color:c,wireframe:true,transparent:true,opacity:.55,depthTest:false});
   const body=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0x2ee6d6)),head=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0xffcf6b));body.renderOrder=head.renderOrder=20;hb.add(body,head);g.add(hb);
   g.visible=false;scene.add(g);
-  e={allyOf:allyKey(),n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
+  e={allyOf:allyKey(),lk,chibi:!!(info.look&&info.look.c>0),n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
 function applyCfg(cfg){if(!cfg)return;$('pModes').innerHTML=cfg.modes.map(m=>'<button class="chip'+(m.id===cfg.mode?' on':'')+'" data-mode="'+m.id+'">'+m.name.toUpperCase()+'</button>').join('');$('pMaps').innerHTML=cfg.maps.map(m=>'<button class="chip'+(m.id===cfg.map?' on':'')+'" data-map="'+m.id+'">'+m.name.toUpperCase()+'</button>').join('');const changed=cfg.mode!==S.mode;S.mode=cfg.mode;S.cfg=cfg;setMap(cfg.map);if(ARN)ARN.obj.setMode(S.mode);
   if(changed)for(const [n,e] of ENT){scene.remove(e.g);ENT.delete(n);}
   document.documentElement.style.setProperty('--ca',S.mode==='ffa'?'#ece8e1':TEAM.A.color);document.documentElement.style.setProperty('--cb',S.mode==='ffa'?'#ffcf6b':TEAM.B.color);
   const mp=(cfg.maps||[]).find(m=>m.id===cfg.map);$('modeTag').textContent=(MODE_NAMES[S.mode]||'')+(mp?' · '+mp.name.toUpperCase():'');updateLobbyUI();}
 function syncRoster(list){S.roster=list;{const m=list.find(p=>p.n===S.n);if(m&&m.team!==S.team&&S.phase!=='lobby'&&S.phase!=='join'){S.team=m.team;}}const ids=new Set(list.map(p=>p.n));for(const [n,e] of ENT)if(!ids.has(n)){scene.remove(e.g);ENT.delete(n);}for(const p of list)ensureEnt(p);
-  const me=list.find(p=>p.n===S.n);if(me){S.me=me;if(me.team!==S.team||me.skin!==S.skin){S.team=me.team;S.skin=me.skin;setLobbyWizard(S.skin,S.team);}updateLobbyUI();}}
+  const me=list.find(p=>p.n===S.n);if(me){S.me=me;if(me.team!==S.team||me.skin!==S.skin||JSON.stringify(me.look||{})!==JSON.stringify(S.look)){S.team=me.team;S.skin=me.skin;if(me.look)S.look=me.look;setLobbyWizard(S.skin,S.team);}updateLobbyUI();}}
 const nameOf=n=>(S.roster.find(p=>p.n===n)||{}).name||'?';const teamOf=n=>(S.roster.find(p=>p.n===n)||{}).team||'A';
 const colOf=n=>{const p=S.roster.find(q=>q.n===n)||{};return colOfEnt(p.team||'A',p.skin||0);};
 
@@ -305,7 +311,7 @@ function impact(b){const p=b.to,col=b.col;
 const _o=V(),_d=V(),_p=V();
 // what a shot from (o,d) would hit right now, as this phone sees the world
 function traceLocal(o,d,maxT,skipN){let t=A.ray3(o.x,o.y,o.z,d.x,d.y,d.z,maxT),ent=null,head=false;
-  for(const e of ENT.values()){if(e.n===skipN||!e.alive||!e.g.visible)continue;const h=A.hitWizard(o.x,o.y,o.z,d.x,d.y,d.z,t,e.x,e.y||0,e.z,!!e.crouch);if(h&&h.t<t){t=h.t;ent=e;head=h.head;}}
+  for(const e of ENT.values()){if(e.n===skipN||!e.alive||!e.g.visible)continue;const h=A.hitWizard(o.x,o.y,o.z,d.x,d.y,d.z,t,e.x,e.y||0,e.z,!!e.crouch,e.chibi);if(h&&h.t<t){t=h.t;ent=e;head=h.head;}}
   return {t,ent,head};}
 function onShot(d){const col=SPELLCOL[d.s]||'#fff';const e=ENT.get(d.o);
   if(d.o!==S.n){const from=e&&e.g.visible?e.w.handWorld():V(d.x0,d.y0,d.z0);beam(from,V(d.x1,d.y1,d.z1),col,d.s,!!d.hd);if(e)e.w.play('swing');}
@@ -320,9 +326,9 @@ let saved='';try{saved=localStorage.getItem('nbg_name')||'';}catch(e){}$('name')
 show('join');S.phase='join';
 function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name=$('name').value.trim();if(!code||!name){if(!auto)$('err').textContent='Write the code and your name.';return;}
   ac();loadAnnouncer();const pid=null;
-  socket.emit('join',{code,name,pid},res=>{if(!res||!res.ok){$('err').textContent=res?res.error:'No connection';return;}
+  socket.emit('join',{code,name,pid,look:S.look},res=>{if(!res||!res.ok){$('err').textContent=res?res.error:'No connection';return;}
     try{localStorage.setItem('nbg_name',name);}catch(e){}
-    Object.assign(S,{n:res.n,pid:res.pid,code,name:res.you.name,team:res.you.team,skin:res.you.skin,rules:res.rules});
+    Object.assign(S,{n:res.n,pid:res.pid,code,name:res.you.name,team:res.you.team,skin:res.you.skin,rules:res.rules});if(res.you.look)S.look=res.you.look;
     setLobbyWizard(S.skin,S.team);applyCfg(res.cfg);syncRoster(res.players);show('join',false);if(!S.botsSeeded){S.botsSeeded=1;['A','A','B','B','B'].forEach(t=>socket.emit('host:bot',{add:true,team:t}));}
     if(res.phase==='match'&&res.state){S.live=true;enterMatch();onSpawn(res.state);}else if(res.phase==='match'){S.live=true;enterMatch();}else if(res.phase==='countdown')enterMatch();else if(res.phase==='end'&&res.result)showEnd(res.result);else enterLobby();});}
 $('joinBtn').onclick=()=>doJoin();$('name').addEventListener('keydown',e=>{if(e.key==='Enter')doJoin();});
@@ -379,7 +385,13 @@ function countdown(n){let k=n;const step=()=>{$('center').innerHTML=k>3?'<span s
 /* ---------- screens ---------- */
 function enterLobby(){S.phase='lobby';S.live=false;S.alive=false;document.body.classList.remove('playing');show('lobby');show('hud',false);show('ctrl',false);show('dead',false);show('end',false);updateLobbyUI();installHint();
   for(const b of BEAMS){scene.remove(b.outer,b.inner,b.orb);}BEAMS.length=0;}
-function updateLobbyUI(){$('nA').textContent=S.roster.filter(p=>p.bot&&p.team==='A').length;$('nB').textContent=S.roster.filter(p=>p.bot&&p.team==='B').length;$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · EVERY WIZARD FOR HIMSELF':TEAM[S.team].name;$('myname').textContent=S.name.toUpperCase();$('robeName').textContent=SKINS[S.skin].name+' · '+SKINS[S.skin].spellName;}
+function updateLobbyUI(){$('nA').textContent=S.roster.filter(p=>p.bot&&p.team==='A').length;$('nB').textContent=S.roster.filter(p=>p.bot&&p.team==='B').length;$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · EVERY WIZARD FOR HIMSELF':TEAM[S.team].name;$('myname').textContent=S.name.toUpperCase();$('robeName').textContent=SKINS[S.skin].name+' · '+SKINS[S.skin].spellName;
+  const L=S.look;$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));}
+// character, hair style and hair colour (kept on the phone for next time)
+$('hairCols').innerHTML=HAIR_COLORS.map(([n,c])=>`<i title="${n}" style="background:#${c.toString(16).padStart(6,'0')}"></i>`).join('');
+function setLook(ch){Object.assign(S.look,ch);try{localStorage.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}socket.emit('look',S.look);setLobbyWizard(S.skin,S.team);updateLobbyUI();}
+document.querySelectorAll('[data-lk]').forEach(b=>b.onclick=()=>{const k=b.dataset.lk[0],d=b.dataset.lk[1]==='+'?1:-1;const n=k==='c'?CHARS.length:HAIR_STYLES.length;setLook({[k]:(S.look[k]+d+n)%n});});
+[...$('hairCols').children].forEach((el,i)=>el.onclick=()=>setLook({hc:i}));
 document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const [t,op]=[b.dataset.b[0],b.dataset.b[1]];socket.emit('host:bot',op==='+'?{add:true,team:t}:{team:t});});
 $('go').onclick=()=>{ac();socket.emit('host:start');};
 $('pModes').onclick=e=>{const b=e.target.closest('[data-mode]');if(b)socket.emit('host:config',{mode:b.dataset.mode});};$('pMaps').onclick=e=>{const b=e.target.closest('[data-map]');if(b)socket.emit('host:config',{map:b.dataset.map});};
@@ -480,7 +492,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
     e.g.visible=(e.alive||e.w._deadT>0)&&(e.n===S.n||!S.alive||Math.hypot(e.x-camera.position.x,e.z-camera.position.z)>2.6);const moved=Math.hypot(e.x-e.g.position.x,e.z-e.g.position.z);e.g.position.set(e.x,e.y||0,e.z);
     let d=e.ry-e.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));e.g.rotation.y+=d*Math.min(1,dt*12);
     e.w.crouch(e.n===S.n?S.crouch:e.crouch);
-    e.hb.visible=!!S.showHB;if(S.showHB){const H=(e.n===S.n?S.crouch:e.crouch)?{r:.48,bodyTop:.88,headR:.42,headTop:1.86}:{r:.44,bodyTop:1.22,headR:.42,headTop:2.2};
+    e.hb.visible=!!S.showHB;if(S.showHB){const cr=e.n===S.n?S.crouch:e.crouch,HX=A.HITBOX;const H=e.chibi?(cr?HX.HBKC:HX.HBK):(cr?HX.HBC:HX.HB0);
       e.hbBody.scale.set(H.r,H.bodyTop,H.r);e.hbBody.position.y=H.bodyTop/2;e.hbHead.scale.set(H.headR,H.headTop-H.bodyTop,H.headR);e.hbHead.position.y=(H.bodyTop+H.headTop)/2;}
     e.w.stride(moved<1.5&&e.alive?moved:0,dt,e.n===S.n?!S.pos.onGround:!!(e.air));
     e.w.update(dt);if(e.tag){e.tag.userData.draw(e.hp);

@@ -27,10 +27,12 @@ let me = null;
 const H = {
   join(data, ack) {
     if (!me) { me = newPlayer(r, { name: cleanName(data.name) || 'Wizard', skin: 0, team: 'A' }); r.players.set(me.pid, me); }
+    if (data.look) me.look = cleanLook(data.look);
     me.sid = 'local'; me.name = cleanName(data.name) || me.name;
-    ack && setTimeout(() => ack({ ok: true, pid: me.pid, n: me.n, you: { name: me.name, skin: me.skin, team: me.team }, players: rosterOf(r), phase: r.phase, rules: publicRules(r), cfg: cfgOf(r), state: null, result: null }), 0);
+    ack && setTimeout(() => ack({ ok: true, pid: me.pid, n: me.n, you: { name: me.name, skin: me.skin, look: me.look, team: me.team }, players: rosterOf(r), phase: r.phase, rules: publicRules(r), cfg: cfgOf(r), state: null, result: null }), 0);
     pushRoster(r);
   },
+  look(l) { if (me) { me.look = cleanLook(l); pushRoster(r); } },
   robe(s) { s = Number(s); if (me && s >= 0 && s < 6) { me.skin = s; pushRoster(r); } },
   in(d) {
     if (!me || !me.alive || r.phase !== 'match' || !d) return;
@@ -45,7 +47,7 @@ const H = {
       if (r.players.size >= RULES.maxTotal) return;
       const used = new Set([...r.players.values()].map(p => p.name));
       const name = BOT_NAMES.find(n => !used.has('Bot ' + n)) || 'X';
-      const b = newPlayer(r, { name: 'Bot ' + name, skin: freeSkin(r), bot: true, sid: null, team: d.team || pickTeam(r) });
+      const b = newPlayer(r, { name: 'Bot ' + name, skin: freeSkin(r), look: randLook(), bot: true, sid: null, team: d.team || pickTeam(r) });
       r.players.set(b.pid, b); if (r.phase === 'match') spawn(r, b);
     } else {
       const bots = [...r.players.values()].filter(p => p.bot && (!d.team || p.team === d.team));

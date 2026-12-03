@@ -10,9 +10,10 @@ export const C=h=>new THREE.Color(h);
 const loadScript=src=>new Promise((r,j)=>{if(document.querySelector(`script[data-k="${src}"]`))return r();const s=document.createElement('script');s.src=src;s.dataset.k=src;s.onload=r;s.onerror=j;document.head.appendChild(s);});
 
 export async function loadKit(opts={},onProg=()=>{}){
-  const files=['a_wizard.js','a_staffs.js','a_ual.js',...(opts.cat?['a_cat.js']:[])];
+  const files=['a_wizard.js','a_staffs.js','a_ual.js','a_chibi.js',...(opts.cat?['a_cat.js']:[])];
+  const CHT=['skin','face','eyes','hair_any','hair_short','hair_messy','mage_body','mage_cloak','mage_hat','mage_staff','monk_body','monk_cloak','monk_hat','monk_boots','monk_staff'];
   const texs=['wiz0','wiz1','wiz2',...(opts.cat?['cat_book','cat_staff','magic_ring']:[])];
-  const total=files.length+texs.length+(opts.cat?1:0)+2;let done=0;const prog=()=>onProg(++done/total);
+  const total=files.length+texs.length+CHT.length+(opts.cat?1:0)+2;let done=0;const prog=()=>onProg(++done/total);
   await Promise.all(files.map(f=>loadScript(f).then(prog)));
   const loader=new GLTFLoader();const tl=new THREE.TextureLoader();
   const b64buf=s=>{const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer;};
@@ -20,6 +21,7 @@ export async function loadKit(opts={},onProg=()=>{}){
   const tex=(u,srgb=true)=>new Promise((r,j)=>tl.load(u,t=>{t.flipY=false;if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;prog();r(t);},undefined,j));
   const TX={};
   await Promise.all(texs.map(n=>tex(n+'.webp').then(t=>TX[n]=t)));
+  const CTX={};await Promise.all(CHT.map(n=>tex('chibi/'+n+'.webp').then(t=>{t.flipY=true;t.needsUpdate=true;CTX[n]=t;})));
   TX.catBook=TX.cat_book;TX.catStaff=TX.cat_staff;TX.ring=TX.magic_ring;if(TX.ring)TX.ring.flipY=true,TX.ring.needsUpdate=true;
   if(opts.cat)TX.catImg=await new Promise((r,j)=>{const i=new Image();i.onload=()=>{prog();r(i);};i.onerror=j;i.src='cat_map1.webp';});
   const [G_WIZ,G_STAFF]=await Promise.all(['wizard','staffs'].map(glb));
@@ -257,12 +259,17 @@ function makeWizard(skin){
   const {bones,list,root}=buildSkeleton();list.forEach((b,i)=>{b.position.copy(RIG.bindPose[i].p);b.quaternion.copy(RIG.bindPose[i].q);});
   const mat=new THREE.MeshLambertMaterial({map:SKINS[skin].tex,side:THREE.DoubleSide});
   const mesh=new THREE.SkinnedMesh(RIG.geo,mat);mesh.frustumCulled=false;mesh.castShadow=true;mesh.add(root);mesh.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(list));
-  const rootG=new THREE.Group();rootG.add(mesh);
-  // staff in the right hand, with a glowing gem in the robe colour
   const sk=STAFFS[STAFF_OF[skin]]||Object.values(STAFFS)[0];
-  // staff: stays upright in the world, gripped by the right hand (no wild spinning with the wrist)
+  return makeChar({skin,bones,list,mesh,mats:[mat],bindPose:RIG.bindPose,clips:RIG.clips,staff:sk,SL:1.25,headTilt:-.38,armSpread:.32,legK:1});
+}
+// everything a character does (animation layers, poses, staff, gem), shared by the wizards and the chibi heroes
+function makeChar(K){
+  const {skin,bones,list,mesh,mats}=K;const RIG={bindPose:K.bindPose,clips:K.clips};const LK=K.legK||1;
+  const rootG=new THREE.Group();rootG.add(mesh);
+  // staff: stays upright in the world, gripped by the right hand (no wild spinning with the wrist), with a glowing gem in the robe colour
+  const sk=K.staff;
   const staffPivot=new THREE.Group();rootG.add(staffPivot);
-  const SL=1.25,sScale=SL/(sk.g.boundingBox.max.y-sk.g.boundingBox.min.y);
+  const SL=K.SL,sScale=SL/(sk.g.boundingBox.max.y-sk.g.boundingBox.min.y);
   const staff=new THREE.Mesh(sk.g,sk.mat);staff.castShadow=true;staff.scale.setScalar(sScale);staff.position.y=-sk.g.boundingBox.min.y*sScale-SL*.42;staffPivot.add(staff);
   const gemC=C(SKINS[skin].color).lerp(C(0xffffff),.35);
   const gem=new THREE.Sprite(new THREE.SpriteMaterial({map:TEX_GLOW,color:gemC,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.8}));gem.scale.setScalar(.45);gem.position.y=SL*.58+.02;staffPivot.add(gem);
@@ -292,7 +299,7 @@ function makeWizard(skin){
     rotW(bones.upperarm_l,LAT,sw*.55*w-.5*airK);
     // body: bob, forward lean, landing squash
     landT=Math.max(0,landT-dt*5);
-    mesh.position.y=Math.abs(Math.cos(phase))*.07*w*(1-ck)-.3*ck;mesh.rotation.x=.14*w+.1*airK+.18*ck;mesh.scale.set(1+landT*.12,1-landT*.15,1+landT*.12);
+    mesh.position.y=Math.abs(Math.cos(phase))*.07*LK*w*(1-ck)-.3*LK*ck;mesh.rotation.x=.14*w+.1*airK+.18*ck;mesh.scale.set(1+landT*.12,1-landT*.15,1+landT*.12);
     // staff swing (Hogwarts-style slash, alternating left→right / right→left)
     let twist=0,raise=0,point=0;
     if(castT>=0){castT+=dt;const T=castT/.42;
@@ -307,7 +314,7 @@ function makeWizard(skin){
     {const want=poseName&&poseName!=='idle'?1:0;poseK+=(want-poseK)*Math.min(1,dt*5);poseT+=dt;const k=EASE.out(poseK),PT=poseT;
      if(poseK>.01&&poseName){const P=POSES[poseName]||POSES.ready;const r=P(PT);
        for(const [bn,ax,a] of r.b){const axis=ax==='x'?LAT:ax==='y'?UP:FWD;rotW(bones[bn],axis,a*k);}
-       mesh.position.y+=(r.y||0)*k;point+=(r.point||0)*k;twist+=(r.twist||0)*k;if(r.glow)glowT=Math.max(glowT,.3);}}
+       mesh.position.y+=(r.y||0)*(r.y<0?LK:1)*k;point+=(r.point||0)*k;twist+=(r.twist||0)*k;if(r.glow)glowT=Math.max(glowT,.3);}}
     staffPivot.userData.swing=[point,twist*.9];
     // death: fall backwards, staff drops, then sink
     if(dieT>=0){dieT+=dt;const k=e3(dieT/.5);rootG.rotation.x=-k*1.45;rootG.position.y=-clamp((dieT-1.5)/.7,0,1)*.7;}
@@ -323,16 +330,17 @@ function makeWizard(skin){
     idle:t=>({b:[]})};
   const qa=new THREE.Quaternion(),qp=new THREE.Quaternion(),qr=new THREE.Quaternion(),fw=V();
   // chubby sleeves: push the arms slightly away from the robe after the animation is applied
-  function armFix(){mesh.getWorldDirection(fw);{const h=bones.Head,rt=V(1,0,0);h.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(h.quaternion);qr.setFromAxisAngle(rt.applyQuaternion(rootG.getWorldQuaternion(new THREE.Quaternion())),-.38);qa.premultiply(qr);h.quaternion.copy(qp.invert().multiply(qa));}for(const [nm,sg] of [['upperarm_l',1],['upperarm_r',-1]]){const b=bones[nm];b.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(b.quaternion);
-      qr.setFromAxisAngle(fw,.32*sg);qa.premultiply(qr);b.quaternion.copy(qp.invert().multiply(qa));}}
-  return {root:rootG,skin,
-    stride(dist,dt,inAir=false){phase+=dist/.95*Math.PI;walkTarget=dist/Math.max(dt,1e-3)>.6?1:0;if(air&&!inAir)landT=1;air=inAir;},
+  function armFix(){mesh.getWorldDirection(fw);{const h=bones.Head,rt=V(1,0,0);h.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(h.quaternion);qr.setFromAxisAngle(rt.applyQuaternion(rootG.getWorldQuaternion(new THREE.Quaternion())),K.headTilt);qa.premultiply(qr);h.quaternion.copy(qp.invert().multiply(qa));}for(const [nm,sg] of [['upperarm_l',1],['upperarm_r',-1]]){const b=bones[nm];b.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(b.quaternion);
+      qr.setFromAxisAngle(fw,K.armSpread*sg);qa.premultiply(qr);b.quaternion.copy(qp.invert().multiply(qa));}}
+  const face=K.face||null;let faceT=0,faceCur='normal';
+  return {root:rootG,skin,kind:K.kind||'wizard',
+    stride(dist,dt,inAir=false){phase+=dist/(.95*(K.strideK||1))*Math.PI;walkTarget=dist/Math.max(dt,1e-3)>.6?1:0;if(air&&!inAir)landT=1;air=inAir;},
     crouch(on){crouchOn=!!on;},
     pose(nm){if(nm!==poseName){poseName=nm;poseT=0;}if(nm==='victory'||nm==='mvp')to('Dance_Loop',.3),setTimeout(()=>{if(poseName===nm&&!dead)to('Idle_Loop',.4);},900);},
     play(nm){if(dead&&nm!=='revive')return;
       if(nm==='walk'||nm==='run'){walkTarget=1;return;}
       if(nm==='stop'){walkTarget=0;return;}
-      if(nm==='swing'){castT=0;castDir*=-1;glowT=.5;return;}
+      if(nm==='swing'){castT=0;castDir*=-1;glowT=.5;if(face)faceT=.45;return;}
       if(nm==='listen'){base='Spell_Simple_Idle_Loop';to('Spell_Simple_Enter',.2);glowT=99;return;}
       if(nm==='none'||nm==='sad'||nm==='idle'){base='Idle_Loop';to('Idle_Loop',.35);glowT=0;return;}
       if(nm==='cheer'){base='Idle_Loop';to('Dance_Loop',.25);cheerT=1.8;glowT=0;return;}
@@ -348,8 +356,122 @@ function makeWizard(skin){
       mesh.updateMatrixWorld(true);overlays(dt);mesh.updateMatrixWorld(true);bones.hand_r.getWorldPosition(hv);rootG.worldToLocal(hv);staffPivot.position.lerp(hv,staffPivot.userData.init?Math.min(1,dt*18):1);staffPivot.userData.init=1;
       const want=(glowT>0&&base!=='Spell_Simple_Idle_Loop')?.55:.08;tilt+=(want-tilt)*Math.min(1,dt*8);{const swg=staffPivot.userData.swing||[0,0];const fall=dieT>=0?e3(dieT/.6)*1.3:0;staffPivot.rotation.set(tilt+swg[0]+fall,swg[1]*.6,-.12-swg[1]*.9);}if(cheerT>0){cheerT-=dt;if(cheerT<=0&&!dead)to('Idle_Loop',.4);}
       glowT-=dt;glowK+=((glowT>0?1:0)-glowK)*Math.min(1,dt*8);gem.material.opacity=.55+glowK*.45;gem.scale.setScalar(.45+glowK*.55+Math.sin(performance.now()*.012)*.06*glowK);
-      flash=Math.max(0,flash-dt*2.5);mat.emissive.setRGB(flash*.38,flash*.04,flash*.04);}};
+      flash=Math.max(0,flash-dt*2.5);for(const m of mats)m.emissive.setRGB(flash*.38,flash*.04,flash*.04);
+      if(K.tick)K.tick(dt,{walk:walkW,air:airK,dead});
+      // chibi faces: angry while casting, worried when hit, eyes shut when knocked out, happy in the victory poses
+      if(face){faceT-=dt;const want=dead?'sad':flash>.3?'worried':faceT>0?'angry':(poseName==='victory'||poseName==='mvp')?'happy':poseName==='defeat'?'sad':face.blink()?'happy':'normal';if(want!==faceCur){faceCur=want;face.set(want);}}}};
 }
-  Object.assign(kit,{THREE,makeWizard,SKINS,TEX_GLOW,TEX_STAR});
+
+/* =========================================================
+   CHIBI HEROES — "Cute RPG Character" by José Saavedra
+   One shared body + head; outfits, hats and hair are interchangeable.
+   ========================================================= */
+const CHIBI_K=1.1;   // model units → wizard units (similar overall height to the wizards)
+const CHI=window.NX.chibi;
+function chibiGeo(name){const d=CHI[name];const dec=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+  const q=new Uint16Array(dec(d.p)),u=new Int16Array(dec(d.u)),nr=new Int8Array(dec(d.nr)),ix=new Uint16Array(dec(d.i));
+  const P=new Float32Array(d.n*3),U=new Float32Array(d.n*2),N=new Float32Array(d.n*3);
+  for(let i=0;i<d.n;i++){for(let k=0;k<3;k++){P[i*3+k]=(d.lo[k]+q[i*3+k]/65535*d.sc[k])*CHIBI_K;N[i*3+k]=nr[i*3+k]/127;}U[i*2]=u[i*2]/16384;U[i*2+1]=u[i*2+1]/16384;}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(N,3));g.setAttribute('uv',new THREE.BufferAttribute(U,2));g.setIndex(new THREE.BufferAttribute(ix,1));g.computeBoundingBox();return g;}
+const CG={};const cgeo=n=>CG[n]||(CG[n]=chibiGeo(n));
+// skeleton landmarks in chibi model units (facing +z, left = +x)
+const CL0={pelvis:[0,.17,0],spine_01:[0,.215,0],spine_02:[0,.27,0],spine_03:[0,.33,0],neck_01:[0,.44,0],Head:[0,.49,0],
+  clavicle_l:[.03,.41,0],upperarm_l:[.1,.405,0],lowerarm_l:[.215,.33,0],hand_l:[.315,.255,0],
+  clavicle_r:[-.03,.41,0],upperarm_r:[-.1,.405,0],lowerarm_r:[-.215,.33,0],hand_r:[-.315,.255,0],
+  thigh_l:[.07,.15,0],calf_l:[.075,.085,0],foot_l:[.08,.035,0],ball_l:[.08,.012,.06],
+  thigh_r:[-.07,.15,0],calf_r:[-.075,.085,0],foot_r:[-.08,.035,0],ball_r:[-.08,.012,.06]};
+const CLAND=Object.fromEntries(Object.entries(CL0).map(([k,v])=>[k,v.map(x=>x*CHIBI_K)]));
+const CRIG=(()=>{
+  const {bones,list,root}=buildSkeleton();root.updateMatrixWorld(true);
+  const Wq=new THREE.Quaternion(),Pq=new THREE.Quaternion(),sw=new THREE.Quaternion();
+  for(const b of list){const L=CLAND[b.name];if(!L||!b.parent||b.name==='root')continue;
+    b.parent.updateMatrixWorld(true);b.position.copy(b.parent.worldToLocal(V(...L)));b.updateMatrixWorld(true);
+    const aim=AIM[b.name];if(aim&&CLAND[aim]){b.getWorldQuaternion(Wq);const cur=V(0,1,0).applyQuaternion(Wq);const want=V(...CLAND[aim]).sub(V(...L)).normalize();
+      sw.setFromUnitVectors(cur,want);Wq.premultiply(sw);b.parent.getWorldQuaternion(Pq);b.quaternion.copy(Pq.invert().multiply(Wq));b.updateMatrixWorld(true);}
+    if(b.name==='hand_l'||b.name==='hand_r'){const lo=bones[b.name.replace('hand','lowerarm')];lo.getWorldQuaternion(Wq);b.parent.getWorldQuaternion(Pq);b.quaternion.copy(Pq.invert().multiply(Wq));b.updateMatrixWorld(true);}}
+  root.updateMatrixWorld(true);
+  const pelvisK=bones.pelvis.position.length()/V(...UAL.skel.find(s=>s.n==='pelvis').t).length();
+  const bindPose=list.map(b=>({p:b.position.clone(),q:b.quaternion.clone()}));
+  const idx={};list.forEach((b,i)=>idx[b.name]=i);
+  const clips={};
+  for(const [name,a] of Object.entries(UAL.anims)){const tracks=[];const times=Float32Array.from({length:a.n},(_,i)=>Math.min(a.d,i/UAL.fps));
+    for(const [bn,kind,b64] of a.tr){const raw=Int16Array.from(new Int16Array(Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer));
+      if(kind==='q'){const nk=raw.length/4;const v=new Float32Array(nk*4);for(let k=0;k<v.length;k++)v[k]=raw[k]/32767;tracks.push(new THREE.QuaternionKeyframeTrack(bn+'.quaternion',nk===1?[0]:times,v));}
+      else{const nk=raw.length/3;const v=new Float32Array(nk*3);for(let k=0;k<v.length;k++)v[k]=raw[k]/1000*pelvisK;tracks.push(new THREE.VectorKeyframeTrack(bn+'.position',nk===1?[0]:times,v));}}
+    clips[name]=new THREE.AnimationClip(name,a.d,tracks);}
+  // skin weights by region (cloth: skirts follow the legs only half way)
+  const seg=(p,a,b)=>{const A=V(...CL0[a]),B=V(...CL0[b]);const ab=B.clone().sub(A);return clamp(p.clone().sub(A).dot(ab)/ab.lengthSq(),0,1);};
+  function weigh(src,kind){const geo=src.clone();const P=geo.attributes.position,n=P.count;const SI=new Uint16Array(n*4),SW=new Float32Array(n*4);const p=V();
+    for(let i=0;i<n;i++){p.fromBufferAttribute(P,i).multiplyScalar(1/CHIBI_K);const w={};const addw=(nm,v)=>{if(v>0)w[nm]=(w[nm]||0)+v;};const side=p.x>=0?'l':'r';const y=p.y;
+      const torso=k=>{const chain=[['pelvis',.17],['spine_01',.215],['spine_02',.27],['spine_03',.33],['neck_01',.44],['Head',.49]];
+        if(y<=chain[0][1]){addw('pelvis',k);return;}for(let c=0;c<chain.length-1;c++){const [a,ya]=chain[c],[b,yb]=chain[c+1];if(y<=yb){const t=(y-ya)/(yb-ya);addw(a,k*(1-t));addw(b,k*t);return;}}addw('Head',k);};
+      if(kind==='cape'){addw('spine_03',.6);addw('neck_01',.4);}
+      else if(y>.47)addw('Head',1);
+      else{const arm=ss(.095,.13,Math.abs(p.x))*ss(.15,.19,y)*(1-ss(.46,.5,y));
+        const leg=(1-ss(.13,.19,y))*(1-arm)*(kind==='cloth'?.55:1);
+        if(arm>0){const t=seg(p,'upperarm_'+side,'hand_'+side);const up=1-ss(.38,.55,t),lo=ss(.38,.55,t)*(1-ss(.8,.92,t)),ha=ss(.8,.92,t);addw('upperarm_'+side,arm*up);addw('lowerarm_'+side,arm*lo);addw('hand_'+side,arm*ha);}
+        if(leg>0){const th=ss(.06,.11,y),ca=(1-ss(.06,.11,y))*ss(.025,.05,y),fo=1-ss(.025,.05,y);const hip=ss(.14,.19,y);
+          addw('pelvis',leg*hip);addw('thigh_'+side,leg*(1-hip)*th);addw('calf_'+side,leg*(1-hip)*ca);addw('foot_'+side,leg*(1-hip)*fo);}
+        const rest=1-arm-leg;if(rest>0)torso(rest);}
+      const top=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,4);const sum=top.reduce((s,x)=>s+x[1],0)||1;top.forEach(([nm,v],k)=>{SI[i*4+k]=idx[nm];SW[i*4+k]=v/sum;});}
+    geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(SI,4));geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(SW,4));return geo;}
+  const WG={};const wgeo=(n,kind)=>WG[n]||(WG[n]=weigh(cgeo(n),kind));
+  return {bindPose,clips,wgeo,legK:CLAND.pelvis[1]/.5};
+})();
+// recolouring: hue-rotate a texture on a canvas (cached)
+const HUE={};
+function hueTex(t,deg,sat=1,light=1,key){const k=key+'|'+deg+'|'+sat+'|'+light;if(HUE[k])return HUE[k];if(!deg&&sat===1&&light===1)return t;
+  const im=t.image;const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.filter=`hue-rotate(${deg}deg) saturate(${sat}) brightness(${light})`;g.drawImage(im,0,0);
+  const o=new THREE.CanvasTexture(c);o.colorSpace=THREE.SRGBColorSpace;o.flipY=t.flipY;o.anisotropy=4;return HUE[k]=o;}
+// outfit hue per robe colour (Emerald, Crimson, Violet, Azure, Amber, Rose); [mage shift, monk shift, saturation]
+const ROBE_HUE=[[-70,140,1.3],[150,-110,1.5],[60,-20,1.3],[0,0,1],[-170,-150,1.4],[110,-70,1.3]];
+const HAIR_COLORS=[['Brown',0x7a4a2e],['Black',0x2a2228],['Blonde',0xf3d27a],['Copper',0xd8642c],['Silver',0xe4e4ee],['Pink',0xff8fc8],['Blue',0x5fa6ff],['Violet',0xa06cff]];
+const HAIR_STYLES=['Short','Messy','Bob','Pigtails','Ponytail','Long'];
+const CHARS=[{id:'wizard',name:'Wizard'},{id:'mage',name:'Mage'},{id:'monk',name:'Monk'}];
+const CHSTAFF={};function chStaff(cls){if(CHSTAFF[cls])return CHSTAFF[cls];const g=cgeo(cls+'_staff').clone();
+  // the staff is modelled at the origin: keep it as is, makeChar grips it upright
+  g.computeBoundingBox();return CHSTAFF[cls]={g,mat:new THREE.MeshLambertMaterial({map:CTX[cls+'_staff'],side:THREE.DoubleSide})};}
+// procedural hair pieces (tails, ponytail, long back) so every hero can have long hair
+function lathe(len,r0,r1){const pts=[];for(let i=0;i<=10;i++){const t=i/10;const r=Math.max(.004,(r0*(1-t)+r1*t)*Math.sin(Math.min(1,t*4+.15)*Math.PI/2)*(1-Math.pow(t,6)));pts.push(new THREE.Vector2(r,-t*len));}return new THREE.LatheGeometry(pts,10);}
+function hairExtras(style,mat){const g=new THREE.Group();const K=CHIBI_K;const tie=new THREE.MeshLambertMaterial({color:0xffffff});const ties=[];
+  const add=(geo,x,y,z,rz,rx=0,swing=1)=>{const piv=new THREE.Group();piv.position.set(x*K,y*K,z*K);const m=new THREE.Mesh(geo,mat);m.rotation.set(rx,0,rz);piv.add(m);
+    const b=new THREE.Mesh(new THREE.SphereGeometry(.03*K,8,6),tie);piv.add(b);ties.push(b);piv.userData.swing=swing;g.add(piv);return piv;};
+  if(style===3){add(lathe(.42*K,.11*K,.06*K),.38,.78,-.12,.4);add(lathe(.42*K,.11*K,.06*K),-.38,.78,-.12,-.4);}
+  if(style===4){add(lathe(.52*K,.11*K,.05*K),0,.92,-.38,0,.55);}
+  if(style===5){const back=new THREE.Mesh(new THREE.SphereGeometry(.34*K,16,12),mat);back.scale.set(1.08,1.25,.42);back.position.set(0,.6*K,-.27*K);g.add(back);
+    for(const s of [-1,1])add(lathe(.26*K,.07*K,.05*K),s*.22,.62,-.12,s*.08,.1,.5);ties.forEach(t=>t.visible=false);}
+  g.userData.ties=ties;return g;}
+// look = {c: character (0 wizard, 1 mage, 2 monk), h: hair style, hc: hair colour}; skin = robe colour (and spell)
+function makeChibi(skin,look={}){
+  const cls=look.c===2?'monk':'mage';const hs=clamp(look.h|0,0,HAIR_STYLES.length-1),hc=HAIR_COLORS[clamp(look.hc|0,0,HAIR_COLORS.length-1)][1];
+  const {bones,list,root}=buildSkeleton();list.forEach((b,i)=>{b.position.copy(CRIG.bindPose[i].p);b.quaternion.copy(CRIG.bindPose[i].q);});
+  const skel=new THREE.Skeleton(list);const body=new THREE.Group();body.add(root);body.updateMatrixWorld(true);
+  const [hm,hk,sat]=ROBE_HUE[skin]||[0,0,1];const hue=cls==='mage'?hm:hk;
+  const lam=(map,o={})=>new THREE.MeshLambertMaterial(Object.assign({map,side:THREE.DoubleSide},o));
+  const mats=[];
+  const skinned=(part,map,kind)=>{const m=lam(map);mats.push(m);const sm=new THREE.SkinnedMesh(CRIG.wgeo(part,kind),m);sm.frustumCulled=false;sm.castShadow=true;body.add(sm);sm.bind(skel);return sm;};
+  skinned('body',CTX.skin);
+  if(cls==='mage'){skinned('mage_feet',hueTex(CTX.mage_body,hue,sat,1,'mb'));skinned('mage_robe',hueTex(CTX.mage_body,hue,sat,1,'mb'),'cloth');skinned('mage_cloak',hueTex(CTX.mage_cloak,hue,sat,1,'mc'),'cape');}
+  else{skinned('monk_boots',CTX.monk_boots);skinned('monk_robe',hueTex(CTX.monk_body,hue,sat,1,'kb'),'cloth');skinned('monk_cloak',hueTex(CTX.monk_cloak,hue,sat,1,'kc'),'cape');}
+  // rigid pieces ride on the head bone
+  const head=new THREE.Group();const hb=bones.Head;hb.updateMatrixWorld(true);
+  const faceM=lam(CTX.face);mats.push(faceM);head.add(new THREE.Mesh(cgeo('head'),faceM));
+  const eyeMap=CTX.eyes.clone();eyeMap.needsUpdate=true;const eyeM=new THREE.MeshBasicMaterial({color:0x24182c,alphaMap:eyeMap,transparent:true,alphaTest:.5,side:THREE.DoubleSide});
+  head.add(new THREE.Mesh(cgeo('eyes'),eyeM));const featM=new THREE.MeshBasicMaterial({color:0x5a3428,alphaMap:CTX.eyes,transparent:true,alphaTest:.5,side:THREE.DoubleSide});head.add(new THREE.Mesh(cgeo('brows'),featM),new THREE.Mesh(cgeo('mouth'),featM));
+  const hairM=lam(CTX.hair_any,{color:hc});const hairMesh=hs===0?'hair_short':hs===1?'hair_messy':'hair_bob';head.add(new THREE.Mesh(cgeo(hairMesh),hairM));
+  const extras=hairExtras(hs,hairM);head.add(extras);extras.userData.ties.forEach(t=>t.material.color.set(SKINS[skin].color));
+  if(!look.nh){const hatM=lam(hueTex(CTX[cls+'_hat'],hue,sat,1,cls+'h'));mats.push(hatM);head.add(new THREE.Mesh(cgeo(cls+'_hat'),hatM));}
+  if(cls==='mage'){const gm=lam(hueTex(CTX.mage_body,hue,sat,1,'mb'));const gem=new THREE.Mesh(cgeo('mage_gem'),gm);const sp=bones.spine_03;sp.updateMatrixWorld(true);gem.applyMatrix4(sp.matrixWorld.clone().invert());sp.add(gem);}
+  head.applyMatrix4(hb.matrixWorld.clone().invert());hb.add(head);
+  // eyes: an atlas of expressions (two cells per pair of eyes)
+  const FACES={normal:[0,0],shy:[.5,0],happy:[0,.333],sad:[.5,.333],angry:[0,.667],worried:[.5,.667]};let blinkT=2+Math.random()*3;
+  const face={set(n){const f=FACES[n]||FACES.normal;eyeMap.offset.set(f[0],f[1]);},blink(){blinkT-=1/60;if(blinkT<-.12){blinkT=2.5+Math.random()*3.5;}return blinkT<0;}};
+  // hair tails swing with the steps
+  let T=Math.random()*5;const piv=extras.children.filter(o=>o.userData.swing);
+  const ch=makeChar({skin,bones,list,mesh:body,mats,bindPose:CRIG.bindPose,clips:CRIG.clips,staff:chStaff(cls),SL:.95,headTilt:0,armSpread:.12,legK:CRIG.legK,strideK:.62,face,kind:'chibi',
+    tick(dt,s){T+=dt*(4+s.walk*6);for(const [i,p] of piv.entries()){const k=p.userData.swing;p.rotation.z=Math.sin(T+i*1.7)*.12*k*(.4+s.walk);p.rotation.x=.25*s.walk*k+Math.sin(T*.5+i)*.05+s.air*.4*k;}}});
+  return ch;}
+function makeAvatar(skin,look){return look&&look.c>0?makeChibi(skin,look):makeWizard(skin);}
+  Object.assign(kit,{THREE,makeWizard,makeChibi,makeAvatar,SKINS,TEX_GLOW,TEX_STAR,HAIR_COLORS,HAIR_STYLES,CHARS});
   return kit;
 }

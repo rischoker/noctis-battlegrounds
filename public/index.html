@@ -109,7 +109,7 @@ body.ffa .team h3{color:var(--ink)!important}body.ffa #tA,body.ffa #tB{border-co
 </head>
 <body>
 <canvas id="c"></canvas>
-<section id="start"><h1>NOCTIS<small>BATTLEGROUNDS</small></h1><div id="bar"><i></i></div><button class="btn hidden" id="openBtn">OPEN THE ARENA</button><div class="lbl" id="loadTxt">Loading…</div></section>
+<section id="start"><h1>NOCTIS<small>BATTLEGROUNDS</small></h1><div id="bar"><i></i></div><button class="btn hidden" id="openBtn">OPEN THE ARENA</button><div class="lbl" id="loadTxt">Loading…</div><div class="lbl" style="position:absolute;bottom:18px;letter-spacing:.2em;font-size:12px">Characters: Mage &amp; Monk by José Saavedra · Wizards by BRUNO 365 · Props KayKit &amp; Kenney</div></section>
 
 <div id="lobbyUI" class="hidden">
   <div id="title"><b>NOCTIS</b><span>BATTLEGROUNDS</span></div>
@@ -228,9 +228,9 @@ function layoutStage(list){
   const ids=new Set(list.map(p=>p.n));for(const [n,e] of STAGE)if(!ids.has(n)){scene.remove(e.g);STAGE.delete(n);}
   const idx={A:0,B:0};
   for(const p of list){let e=STAGE.get(p.n);const col=tagCol(p);
-    if(e&&(e.skin!==p.skin||e.team!==p.team||e.name!==p.name||e.col!==col)){scene.remove(e.g);STAGE.delete(p.n);e=null;}
-    if(!e){const g=new THREE.Group();const w=KIT.makeWizard(p.skin);w.root.scale.setScalar(1.35);g.add(w.root);const tag=nameTag(p.name,col);tag.position.y=2.15;g.add(tag);scene.add(g);
-      e={g,w,tag,skin:p.skin,team:p.team,name:p.name,col,target:V(),ry:0};STAGE.set(p.n,e);g.position.copy(slotPos(p.team,idx[p.team]));g.position.y=4;w.play('cheer');}
+    const lk=JSON.stringify(p.look||{});if(e&&(e.skin!==p.skin||e.team!==p.team||e.name!==p.name||e.col!==col||e.lk!==lk)){scene.remove(e.g);STAGE.delete(p.n);e=null;}
+    if(!e){const g=new THREE.Group();const w=KIT.makeAvatar(p.skin,p.look);w.root.scale.setScalar(1.35);g.add(w.root);const tag=nameTag(p.name,col);tag.position.y=2.15;g.add(tag);scene.add(g);
+      e={g,w,tag,skin:p.skin,team:p.team,name:p.name,col,lk,target:V(),ry:0};STAGE.set(p.n,e);g.position.copy(slotPos(p.team,idx[p.team]));g.position.y=4;w.play('cheer');}
     e.target.copy(slotPos(p.team,idx[p.team]++));e.ry=(p.team==='A'?.35:-.35);e.g.visible=true;e.w.root.traverse(o=>{if(o.material)o.material.opacity=p.connected?1:.4;});}
 }
 
@@ -258,7 +258,7 @@ function onRoster(d){H.roster=d.players;if(d.cfg)applyCfg(d.cfg);
   for(const t of ['A','B']){const ul=$('l'+t);ul.innerHTML='';const ps=d.players.filter(p=>p.team===t);
     if(!ps.length)ul.innerHTML='<li class="empty">Waiting for wizards…</li>';
     for(const p of ps){const li=document.createElement('li');li.className=p.connected?'':'off';li.draggable=true;li.dataset.n=p.n;
-      li.innerHTML=`<span>${esc(p.name)}</span><span><small>${p.bot?'BOT':KIT.SKINS[p.skin].name}</small><button class="mv" title="Move to the other order">⇄</button></span>`;
+      li.innerHTML=`<span>${esc(p.name)}</span><span><small>${p.bot?'BOT':(KIT.CHARS[(p.look&&p.look.c)||0].name+' · '+KIT.SKINS[p.skin].name)}</small><button class="mv" title="Move to the other order">⇄</button></span>`;
       li.querySelector('.mv').onclick=e=>{e.stopPropagation();socket.emit('host:team',{n:p.n,team:t==='A'?'B':'A'});};
       li.ondragstart=e=>{e.dataTransfer.setData('text/plain',String(p.n));};ul.appendChild(li);}}
   $('startBtn').disabled=!d.players.length;

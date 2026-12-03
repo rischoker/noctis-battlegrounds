@@ -96,14 +96,16 @@
     }
     // hitboxes (feet at y): body cylinder, and a "head" cylinder that covers the face and the hat
     const HB0 = { r: 0.44, bodyTop: 1.22, headR: 0.42, headTop: 2.2 }, HB = HB0, HBC = { r: 0.48, bodyTop: 0.88, headR: 0.42, headTop: 1.86 };
+    // chibi heroes: same overall height and the same head share (top ~45%, hat included) as the wizards
+    const HBK = { r: 0.46, bodyTop: 1.0, headR: 0.46, headTop: 2.0 }, HBKC = { r: 0.48, bodyTop: 0.8, headR: 0.46, headTop: 1.75 };
     function cyl(ox, oy, oz, dx, dy, dz, maxT, px, pz, r, y0, y1) { // entry distance into a vertical capped cylinder
       let best = null; const ex = ox - px, ez = oz - pz; const a = dx * dx + dz * dz, b = ex * dx + ez * dz, c = ex * ex + ez * ez - r * r;
       if (a > 1e-9) { const disc = b * b - a * c; if (disc >= 0) { const t = (-b - Math.sqrt(disc)) / a; const y = oy + dy * t; if (t >= 0 && t < maxT && y >= y0 && y <= y1) best = t; } }
       for (const yc of [y1, y0]) if (Math.abs(dy) > 1e-6) { const t = (yc - oy) / dy; if (t >= 0 && t < maxT && (best === null || t < best)) { const x = ox + dx * t - px, z = oz + dz * t - pz; if (x * x + z * z <= r * r) best = t; } }
       return best;
     }
-    function hitWizard(ox, oy, oz, dx, dy, dz, maxT, px, py, pz, crouch) {
-      const H = crouch ? HBC : HB0;
+    function hitWizard(ox, oy, oz, dx, dy, dz, maxT, px, py, pz, crouch, chibi) {
+      const H = chibi ? (crouch ? HBKC : HBK) : crouch ? HBC : HB0;
       const tb = cyl(ox, oy, oz, dx, dy, dz, maxT, px, pz, H.r, py, py + H.bodyTop);
       const th = cyl(ox, oy, oz, dx, dy, dz, maxT, px, pz, H.headR, py + H.bodyTop, py + H.headTop);
       if (tb === null && th === null) return null;
@@ -168,7 +170,7 @@
     const slowAt = p => (BASE < 0 && p.y < BASE + 0.5 ? 0.6 : 1); // wading through the harbour water
     const FFA = def.SPAWNS.A.concat(def.SPAWNS.B, def.ffa || []);
     return { id: def.id, name: def.name, theme: def.theme, W, D, BASE, R, BODY_H, STEP, G, BLOCKS, SPAWNS: def.SPAWNS, FFA, ZONE: def.ZONE, FLAGS: def.FLAGS, POI: def.POI,
-      groundAt, collide, step, ray3, los, hitWizard, rayT, buildNav, nearestNode, path, slowAt };
+      groundAt, collide, step, ray3, los, hitWizard, rayT, buildNav, nearestNode, path, slowAt, HITBOX: { HB0, HBC, HBK, HBKC } };
   }
 
   /* =================== MAP 1 · CASTILLO NOCTIS =================== */

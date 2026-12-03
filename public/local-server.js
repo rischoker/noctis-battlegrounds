@@ -50,9 +50,12 @@ const freeSkin = r => { const used = new Set([...r.players.values()].map(p => p.
 function newPlayer(r, o) {
   return Object.assign({ n: r.nextN++, pid: String(Math.random()).slice(2), name: 'Wizard', skin: 0, team: pickTeam(r), bot: false, sid: null, connected: true,
     x: 0, z: 0, y: 0, vy: 0, ry: 0, hp: RULES.hp, alive: false, moving: false, castT: 0, protT: 0, respawnAt: 0, lastIn: now(), burstT: 0,
-    cdBolt: 0, cdBlink: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, hs: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
+    look: { c: 0, h: 0, hc: 0 }, cdBolt: 0, cdBlink: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, hs: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
 }
-const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, skin: p.skin, team: p.team, bot: p.bot, connected: p.connected }));
+const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, skin: p.skin, look: p.look, team: p.team, bot: p.bot, connected: p.connected }));
+// character: 0 wizard, 1 mage, 2 monk · hair style 0-5 · hair colour 0-7
+const cleanLook = l => { l = l || {}; const i = (v, n) => Math.max(0, Math.min(n, Math.floor(Number(v) || 0))); return { c: i(l.c, 2), h: i(l.h, 5), hc: i(l.hc, 7) }; };
+const randLook = () => (Math.random() < 0.35 ? { c: 0, h: 0, hc: 0 } : { c: 1 + Math.floor(Math.random() * 2), h: Math.floor(Math.random() * 6), hc: Math.floor(Math.random() * 8) });
 function pushRoster(r) { BUS('roster', { players: rosterOf(r), phase: r.phase, cfg: cfgOf(r) }); }
 const toRoom = (r, ev, d) => BUS(ev, d);
 const toPlayer = (p, ev, d) => { if (p.sid) BUS(ev, d); };
@@ -147,7 +150,7 @@ function shoot(r, p, ax, ay, az, lagSec) {
   for (const q of r.players.values()) {
     if (!q.alive || !isEnemy(r, p, q)) continue;
     const at = posAt(q, back);
-    const h = M.hitWizard(ox, oy, oz, dx, dy, dz, tEnd, at.x, at.y || 0, at.z, !!at.c);
+    const h = M.hitWizard(ox, oy, oz, dx, dy, dz, tEnd, at.x, at.y || 0, at.z, !!at.c, q.look.c > 0);
     if (h && h.t < tEnd) { tEnd = h.t; hit = q; head = h.head; }
   }
   const ev = { o: p.n, s: p.skin, x0: r2(ox), y0: r2(oy), z0: r2(oz), x1: r2(ox + dx * tEnd), y1: r2(oy + dy * tEnd), z1: r2(oz + dz * tEnd), h: 0 };
@@ -375,10 +378,12 @@ let me = null;
 const H = {
   join(data, ack) {
     if (!me) { me = newPlayer(r, { name: cleanName(data.name) || 'Wizard', skin: 0, team: 'A' }); r.players.set(me.pid, me); }
+    if (data.look) me.look = cleanLook(data.look);
     me.sid = 'local'; me.name = cleanName(data.name) || me.name;
-    ack && setTimeout(() => ack({ ok: true, pid: me.pid, n: me.n, you: { name: me.name, skin: me.skin, team: me.team }, players: rosterOf(r), phase: r.phase, rules: publicRules(r), cfg: cfgOf(r), state: null, result: null }), 0);
+    ack && setTimeout(() => ack({ ok: true, pid: me.pid, n: me.n, you: { name: me.name, skin: me.skin, look: me.look, team: me.team }, players: rosterOf(r), phase: r.phase, rules: publicRules(r), cfg: cfgOf(r), state: null, result: null }), 0);
     pushRoster(r);
   },
+  look(l) { if (me) { me.look = cleanLook(l); pushRoster(r); } },
   robe(s) { s = Number(s); if (me && s >= 0 && s < 6) { me.skin = s; pushRoster(r); } },
   in(d) {
     if (!me || !me.alive || r.phase !== 'match' || !d) return;
@@ -393,7 +398,7 @@ const H = {
       if (r.players.size >= RULES.maxTotal) return;
       const used = new Set([...r.players.values()].map(p => p.name));
       const name = BOT_NAMES.find(n => !used.has('Bot ' + n)) || 'X';
-      const b = newPlayer(r, { name: 'Bot ' + name, skin: freeSkin(r), bot: true, sid: null, team: d.team || pickTeam(r) });
+      const b = newPlayer(r, { name: 'Bot ' + name, skin: freeSkin(r), look: randLook(), bot: true, sid: null, team: d.team || pickTeam(r) });
       r.players.set(b.pid, b); if (r.phase === 'match') spawn(r, b);
     } else {
       const bots = [...r.players.values()].filter(p => p.bot && (!d.team || p.team === d.team));

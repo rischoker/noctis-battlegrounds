@@ -25,10 +25,15 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 - **Controles del celular:** joystick a la izquierda, deslizar a la derecha para girar, **CAST**, **JUMP**, **CROUCH**. En PC: WASD, clic para disparar, Espacio salta, C agacha, H muestra hitboxes.
 - **Rachas (voz de Noctis):** Double / Triple / Ultra Kill / Rampage (cadena de bajas con menos de 10 s entre cada una) y Killing Spree (5 sin morir) / Godlike (8 sin morir).
 
+## Personajes
+
+En el lobby del celular cada estudiante elige **personaje** (Wizard, Mage o Monk), **peinado** (Short, Messy, Bob, Pigtails, Ponytail, Long), **color de pelo** (8) y **túnica** (6 colores = 6 hechizos). Los Mage y Monk son de José Saavedra: comparten cuerpo y cabeza, así que cualquier peinado sirve con cualquier traje; el color de la túnica tiñe el traje y el sombrero. Tienen caras con expresiones (enojado al lanzar, preocupado al recibir daño, ojos cerrados al caer, felices en la victoria) y el mismo rig y animaciones que los magos. Su hitbox tiene la misma altura y la misma proporción de cabeza que la de los magos, para que ningún personaje sea más difícil de acertar.
+Para regenerar sus archivos: `python3 tools/chibi_build.py <carpeta con Mage/ Monk/ Necromancer/>` (el Nigromante queda listo cuando lleguen sus texturas).
+
 ## Voz de Noctis (ElevenLabs · Cassius)
 
 1. Descarga la toma completa de las 20 frases (en el orden de `tools/noctis_voice.py`).
-2. `python3 tools/noctis_voice.py ruta/a/la_toma.mp3` → corta por silencios y crea `public/sfx/noctis/*.mp3` (narración con reverb suave; rachas con voz robótica + reverb). Si no encuentra exactamente 20 frases, ajusta `--noise` o `--gap`.
+2. `python3 tools/noctis_voice.py ruta/a/la_toma.mp3` (o con `--cuts tools/noctis_cuts.txt` para cortes exactos, como la toma actual) → corta por silencios y crea `public/sfx/noctis/*.mp3` (narración con reverb suave; rachas con voz robótica + reverb). Si no encuentra exactamente 20 frases, ajusta `--noise` o `--gap`.
 3. Sube la versión del service worker. Mientras no existan los archivos, el proyector usa la voz del navegador y las rachas usan los sonidos anteriores.
 
 ## Carga rápida y ancho de banda
@@ -64,4 +69,4 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 ## Autoría y créditos
 
 © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Idea, diseño y código: todos los derechos reservados.
-Three.js r169 (MIT) · Wizard ×3: BRUNO 365 (CC-BY-4.0) · Universal Animation Library: Quaternius (CC0) · Fuentes Bebas Neue y Barlow Condensed (SIL OFL) · QR: Kazuhiko Arase (MIT) · Noctis, bastones y demás recursos aportados por el docente (verificar licencias antes de publicar).
+Personajes chibi Mage y Monk ("Cute RPG Character"): **José Saavedra**, usados con su permiso · Three.js r169 (MIT) · Wizard ×3: BRUNO 365 (CC-BY-4.0) · Universal Animation Library: Quaternius (CC0) · Fuentes Bebas Neue y Barlow Condensed (SIL OFL) · QR: Kazuhiko Arase (MIT) · Noctis, bastones y demás recursos aportados por el docente (verificar licencias antes de publicar).
