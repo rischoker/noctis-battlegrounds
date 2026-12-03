@@ -1,6 +1,6 @@
 // Noctis Battlegrounds service worker: stores the game's models, textures, fonts and code on the phone.
 // Bump VERSION whenever assets change; phones then download only the new copy once.
-const VERSION = 'nbg-v8';
+const VERSION = 'nbg-v9';
 const CORE = [
   'play.html', 'manifest.webmanifest', 'shared/arena.js', 'lib/kit.js', 'lib/arena3d.js',
   'assets/castle/tower_A.glb', 'assets/castle/tower_B.glb', 'assets/castle/castle.glb', 'assets/deco/crate_A_big.glb', 'assets/deco/crate_B_big.glb', 'assets/deco/barrel.glb', 'assets/deco/weaponrack.glb',
@@ -9,7 +9,7 @@ const CORE = [
   'vendor/three/three.module.min.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/utils/BufferGeometryUtils.js',
   'vendor/fonts.css', 'vendor/fonts/bebas-neue-latin-400-normal.woff2', 'vendor/fonts/barlow-condensed-latin-600-normal.woff2', 'vendor/fonts/barlow-condensed-latin-700-normal.woff2',
   'icon-192.png', 'icon-512.png',
-  'sfx/double.mp3', 'sfx/triple.mp3', 'sfx/monster.mp3', 'sfx/rampage.mp3',
+  'sfx/noctis/double.mp3', 'sfx/noctis/triple.mp3', 'sfx/noctis/ultra.mp3', 'sfx/noctis/rampage.mp3', 'sfx/noctis/spree.mp3', 'sfx/noctis/godlike.mp3', 'sfx/noctis/stolen.mp3', 'sfx/noctis/ours.mp3',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

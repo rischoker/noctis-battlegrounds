@@ -1,5 +1,6 @@
 """Splits the ElevenLabs take of Noctis (Cassius) into one clip per line and applies the effects.
 Usage:  python3 tools/noctis_voice.py path/to/noctis_take.mp3 [--noise -38] [--gap 0.45]
+        python3 tools/noctis_voice.py take.mp3 --cuts tools/noctis_cuts.txt   (exact times, one 'key start end' per line)
 The take must contain the 20 lines in this order, separated by short pauses.
 Story lines get a soft hall reverb; the streak calls get the robotic voice + reverb.
 Output: public/sfx/noctis/<key>.mp3 (mono, 96 kbps — small for the phones)."""
@@ -37,6 +38,11 @@ def main():
     if '--noise' in args: noise = float(args[args.index('--noise') + 1])
     if '--gap' in args: gap = float(args[args.index('--gap') + 1])
     st, en, dur = silences(src, noise, gap)
+    if '--cuts' in args:
+        rows = [l.split() for l in open(args[args.index('--cuts') + 1]) if l.strip() and not l.startswith('#')]
+        cut = {k: (float(a), float(b)) for k, a, b in rows}
+        segs = [cut[k] for k in KEYS]
+        return render(src, segs, dur)
     # speech segments = between the end of one silence and the start of the next
     starts = [0.0] + en; ends = st + [dur]
     segs = [(a, b) for a, b in zip(starts, ends) if b - a > 0.25]
@@ -44,6 +50,10 @@ def main():
     if len(segs) != len(KEYS):
         for i, (a, b) in enumerate(segs): print(f'  {i:2d}  {a:7.2f} → {b:7.2f}  ({b - a:.2f}s)')
         print('Adjust --noise (e.g. -32 or -42) or --gap (e.g. 0.35 / 0.6) until it finds exactly 20.'); sys.exit(2)
+    render(src, segs, dur)
+
+
+def render(src, segs, dur):
     os.makedirs(OUT, exist_ok=True)
     for key, (a, b) in zip(KEYS, segs):
         a = max(0, a - 0.06); b = min(dur, b + 0.12)
@@ -51,7 +61,7 @@ def main():
         tail = 1.1 if key in ROBOT else 0.5  # room for the reverb to ring out
         dst = os.path.join(OUT, key + '.mp3')
         cmd = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-ss', f'{a:.3f}', '-to', f'{b:.3f}', '-i', src,
-               '-filter_complex', f'apad=pad_dur={tail},{fx}', '-ac', '1', '-ar', '44100', '-b:a', '96k', dst]
+               '-filter_complex', f'apad=pad_dur={tail},{fx}', '-ac', '1', '-ar', '44100', '-b:a', '64k', dst]
         subprocess.run(cmd, check=True)
         print(f'  {key:8s} {b - a:5.2f}s → {os.path.relpath(dst, ROOT)}')
     print('done')

@@ -1,0 +1,21 @@
+# key start end (seconds) — cut list for the Cassius take of 2026-12-02 (New_tts_node_4.mp3)
+intro1 0.00 9.58
+intro2 11.12 16.84
+orders 17.94 23.38
+begin 23.98 25.71
+koth 26.31 29.39
+ctf 30.01 33.19
+elim 33.78 36.03
+ffa 36.50 39.94
+winA 40.35 44.70
+winB 45.18 49.69
+draw 50.22 53.97
+mvp 54.50 58.23
+double 58.82 59.98
+triple 60.40 61.58
+ultra 61.94 63.18
+rampage 63.50 64.77
+spree 65.08 66.33
+godlike 66.65 67.74
+stolen 68.10 69.76
+ours 70.16 72.00
