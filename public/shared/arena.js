@@ -174,7 +174,7 @@
   }
 
   /* =================== MAP 1 · CASTILLO NOCTIS =================== */
-  const castle = makeMap({ id: 'castle', name: 'Castillo Noctis', theme: 'castle', W: 36, D: 24, base: 0,
+  const castle = makeMap({ id: 'castle', name: 'Noctis Castle', theme: 'castle', W: 36, D: 24, base: 0,
     build({ B, both, wallX, wallZ, stairsX, setDoorH }) {
       let DOOR_H = 4.2; const set = h => { DOOR_H = h; setDoorH(h); };
   /* ---------- outer castle walls ---------- */
@@ -239,7 +239,7 @@
   });
 
   /* =================== MAP 2 · BIBLIOTECA ARCANA =================== */
-  const library = makeMap({ id: 'library', name: 'Biblioteca Arcana', theme: 'library', W: 32, D: 22, base: 0, doorH: 4.4,
+  const library = makeMap({ id: 'library', name: 'Arcane Library', theme: 'library', W: 32, D: 22, base: 0, doorH: 4.4,
     build({ B, both, wallX, wallZ, stairsX }) {
       const W = 32, D = 22, T = 2, OH = 11;
       B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');
@@ -273,7 +273,7 @@
   });
 
   /* =================== MAP 3 · PUERTO NOCTURNO =================== */
-  const harbor = makeMap({ id: 'harbor', name: 'Puerto Nocturno', theme: 'harbor', W: 36, D: 24, base: -1.2,
+  const harbor = makeMap({ id: 'harbor', name: 'Night Harbor', theme: 'harbor', W: 36, D: 24, base: -1.2,
     build({ B, both, wallX, wallZ, stairsX, stairsZ }) {
       const W = 36, D = 24, T = 2, OH = 7, BASE = -1.2;
       B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');

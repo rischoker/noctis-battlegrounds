@@ -44,7 +44,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #say{position:fixed;z-index:8;left:50%;transform:translateX(-50%);bottom:150px;max-width:min(900px,80vw);background:var(--panel);border-left:4px solid #b79cff;padding:10px 18px;font-size:clamp(20px,2vw,28px);transition:opacity .3s}
 #say b{display:block;font-family:var(--head);font-size:18px;letter-spacing:.15em;color:#b79cff}
 #say.off{opacity:0}
-body.end #say{bottom:auto;top:132px}
+body.end #say{bottom:auto;top:96px;left:auto;right:28px;transform:none;max-width:34vw}
+body.introing #say{bottom:auto;top:28px}
 body.end #table{font-size:18px;min-width:0;width:42vw}body.end #table td{padding:4px 10px}body.end #table th{padding:6px 10px}
 #fb,#cards{top:auto!important;bottom:90px;width:26vw!important}#fb{max-height:44vh!important}
 /* match */
@@ -92,6 +93,7 @@ body.match #say{bottom:12px}
 .chip.on{background:var(--ink);color:var(--bg)}.chip:hover{filter:brightness(1.2)}
 #modeInfo{font-size:19px;color:var(--dim)}
 .team li .mv{font-family:var(--head);font-size:18px;background:#ffffff14;border:0;color:var(--ink);padding:2px 9px;margin-left:8px;cursor:pointer}
+.team li .kick{margin-left:4px;color:#ff8a94}.team li .kick.arm{background:#ff4655;color:#fff}
 .team .row{display:flex;gap:6px;margin-top:8px}.team .row button{flex:1}
 .team.drop{outline:2px dashed var(--gold)}
 body.ffa .team h3{color:var(--ink)!important}body.ffa #tA,body.ffa #tB{border-color:var(--ink)}
@@ -205,6 +207,20 @@ function music(k,fadeIn=2.5){const a=ac();if(!a||!started)return;if(musCur&&musC
   if(!k||!MUS[k]){amb(k==='lobby'&&!MUS.lobby);return;}
   amb(false);musWant=null;const s=a.createBufferSource(),g=a.createGain(),d=a.createGain();s.buffer=MUS[k];s.loop=true;const t=a.currentTime;
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(MUSV,t+fadeIn);s.connect(g).connect(d).connect(a.destination);s.start();musCur={k,s,g,d};}
+// female announcer (ElevenLabs "Alice"): time left, the final countdown, kills/score left, match point, time's up
+const FEM={},FEMK=['min2','min1','s30','s10','n5','n4','n3','n2','n1','timeup','k5','k3','k1','matchpoint','finalround','matchover'];let femBusy=0;
+function loadFem(){const a=ac();if(!a||FEM._l)return;FEM._l=1;for(const k of FEMK)fetch('sfx/announcer/'+k+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(b=>a.decodeAudioData(b)).then(buf=>FEM[k]=buf).catch(()=>{});}
+// queued, so two calls never talk over each other; returns how long until she is done (s)
+function fem(k){const a=ac(),b=FEM[k];if(!a||!b)return 0;const t=Math.max(a.currentTime,femBusy);const s=a.createBufferSource(),g=a.createGain();g.gain.value=1.1;s.buffer=b;s.connect(g).connect(a.destination);s.start(t);femBusy=t+b.duration+.08;duck(femBusy-a.currentTime+.2);return femBusy-a.currentTime;}
+function annReset(){H.ann={};}
+function annCheck(){if(H.phase!=='match'||!H.rules)return;H.ann=H.ann||{};const L=H.left,total=H.rules.matchSec||240,goal=H.rules.goal||0,mode=H.cfg.mode;
+  for(const [t,k] of [[120,'min2'],[60,'min1'],[30,'s30'],[10,'s10'],[5,'n5'],[4,'n4'],[3,'n3'],[2,'n2'],[1,'n1']])
+    if(L<=t&&L>t-3&&!H.ann[k]&&total>t+10){H.ann[k]=1;fem(k);}
+  if(mode==='elim'||!goal)return;
+  let lead=Math.max(H.score.A||0,H.score.B||0);if(mode==='ffa'){lead=0;for(const p of H.players.values())lead=Math.max(lead,p.k||0);}
+  const rem=goal-lead;
+  if(mode==='tdm'||mode==='ffa'){for(const n of [5,3,1])if(rem===n&&goal>n+2&&!H.ann['k'+n]){H.ann['k'+n]=1;fem('k'+n);}}
+  else if(!H.ann.mp&&rem>0&&rem<=(mode==='koth'?10:1)){H.ann.mp=1;fem('matchpoint');}}
 // lower the music under a voice line for its length
 function duck(sec){const a=ac();if(!a||!musCur)return;const d=musCur.d.gain,t=a.currentTime;d.cancelScheduledValues(t);d.setValueAtTime(d.value,t);d.linearRampToValueAtTime(.35,t+.25);d.setValueAtTime(.35,t+sec);d.linearRampToValueAtTime(1,t+sec+.8);}
 // lobby ambience (used only if the lobby music can't load): a soft loop that fades in while the lobby is up and out when the match begins
@@ -214,7 +230,7 @@ let AMB=null;function amb(on){const a=ac();if(!a||!started)return;
 
 /* ---------- Noctis: his own voice (ElevenLabs "Cassius"), browser voice as a fallback ---------- */
 // lines live in sfx/noctis/<key>.mp3; the streak calls are processed (robotic + reverb)
-const LINES={intro1:"Wizards... I am Noctis. My master is lost beyond the veil, and I need the strongest of you to bring him back.",intro2:"These grounds will test you. Choose your order... and prove your worth.",
+const LINES={firstblood:'First blood!',intro1:"Wizards... I am Noctis. My master is lost beyond the veil, and I need the strongest of you to bring him back.",intro2:"These grounds will test you. Choose your order... and prove your worth.",
   orders:"Order of Illumination. Coven of the Eclipse. Show me what you are made of.",begin:"Let the trial begin!",koth:"Hold the hill, and the magic will answer you.",ctf:"Steal their grimoire... and guard your own.",
   elim:"One life. Make it count.",ffa:"No orders now. Every wizard for himself.",winA:"The Order of Illumination wins. My master would be proud.",winB:"The Coven of the Eclipse wins. The darkness listens to you.",
   draw:"A draw. The magic is balanced... for now.",mvp:"And you... you are the one I have been looking for.",double:"Double kill!",triple:"Triple kill!",ultra:"Ultra kill!",rampage:"Rampage!",spree:"Killing spree!",godlike:"Godlike!",
@@ -266,7 +282,7 @@ function confUpdate(dt,t){if(!conf.visible)return;for(let i=0;i<CONF.length;i++)
 let KIT,cat=null;
 await window.__BOOT;
 KIT=await loadKit({cat:true},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';window.hubMsg&&hubMsg({type:'arcade:progress',value:k});});window.hubMsg&&hubMsg({type:'arcade:ready'});
-cat=KIT.makeCat();cat.root.scale.setScalar(.42);cat.root.position.set(0,0,0);scene.add(cat.root);cat.hover=.25;
+cat=KIT.makeCat();cat.root.scale.setScalar(.66);cat.root.position.set(0,0,0);scene.add(cat.root);cat.hover=.25;
 $('loadTxt').textContent='Click to open the arena (enables sound)';show('openBtn');
 
 /* wizards on stage */
@@ -320,8 +336,10 @@ function onRoster(d){H.roster=d.players;if(d.cfg)applyCfg(d.cfg);
   for(const t of ['A','B']){const ul=$('l'+t);ul.innerHTML='';const ps=d.players.filter(p=>p.team===t);
     if(!ps.length)ul.innerHTML='<li class="empty">Waiting for wizards…</li>';
     for(const p of ps){const li=document.createElement('li');li.className=p.connected?'':'off';li.draggable=true;li.dataset.n=p.n;
-      li.innerHTML=`<span>${esc(p.name)}</span><span><small>${p.bot?'BOT':(KIT.CHARS[(p.look&&p.look.c)||0].name+' · '+KIT.SKINS[p.skin].name)}</small><button class="mv" title="Move to the other order">⇄</button></span>`;
+      li.innerHTML=`<span>${esc(p.name)}</span><span><small>${p.bot?'BOT':(KIT.CHARS[(p.look&&p.look.c)||0].name+' · '+KIT.SKINS[p.skin].name)}</small><button class="mv" title="Move to the other order">⇄</button><button class="mv kick" title="Remove from the lobby">✕</button></span>`;
       li.querySelector('.mv').onclick=e=>{e.stopPropagation();socket.emit('host:team',{n:p.n,team:t==='A'?'B':'A'});};
+      // remove a player: first tap arms the button (KICK?), a second tap within 3 s confirms — no accidental kicks on the touch screen
+      {const kb=li.querySelector('.kick');kb.onclick=e=>{e.stopPropagation();if(kb.classList.contains('arm')){socket.emit('host:kick',{n:p.n});return;}kb.classList.add('arm');kb.textContent='KICK?';setTimeout(()=>{kb.classList.remove('arm');kb.textContent='✕';},3000);};}
       li.ondragstart=e=>{e.dataTransfer.setData('text/plain',String(p.n));};ul.appendChild(li);}}
   $('startBtn').disabled=!d.players.length;
   if(H.phase==='lobby')layoutStage(d.players);
@@ -335,7 +353,7 @@ socket.on('phase',d=>{if(d.rules)H.rules=d.rules;if(d.cfg)applyCfg(d.cfg);
   if(d.phase==='lobby'){toLobby();}
   if(d.phase==='countdown'){H.phase='countdown';playIntro(d.in||7);}
   if(d.phase==='match'){H.phase='match';showMatch();}});
-socket.on('s',d=>{H.left=d.l;H.obj=d.m||{};if(H.obj.sc)H.score=H.obj.sc;const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.t=t;if(k!=null)s.k=k;}});
+socket.on('s',d=>{H.left=d.l;H.obj=d.m||{};if(H.obj.sc)H.score=H.obj.sc;annCheck();const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.t=t;if(k!=null)s.k=k;}});
 const SHOTS=new Map();const MARKS=[];
 socket.on('shot',d=>{SHOTS.set(Math.random(),{x0:d.x0,z0:d.z0,x1:d.x1,z1:d.z1,s:d.s,t:performance.now()});MARKS.push({x:d.x1,z:d.z1,t:performance.now(),hit:!!d.h,c:d.hd?'#ffcf6b':'#fff'});});
 const pcol=p=>p?(H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color):'#fff';
@@ -344,6 +362,10 @@ socket.on('k',d=>{if(d.score)H.score=d.score;const a=H.players.get(d.a),v=H.play
   MARKS.push({x:d.vx,z:d.vz,t:performance.now(),kill:true,c:pcol(a)});
   const el=document.createElement('div');el.innerHTML=`<span style="color:${pcol(a)}">${esc(a?a.name:'?')}</span> ${d.hd?'<b style="color:#ffcf6b">◎</b>':'✦'} <span style="color:${pcol(v)}">${esc(v?v.name:'?')}</span>`;$('feedH').prepend(el);setTimeout(()=>el.remove(),6000);while($('feedH').children.length>6)$('feedH').lastChild.remove();
   SFX.kill();
+  if(a&&d.k!=null){const pa=H.players.get(d.a);if(pa)pa.k=d.k;}
+  if(d.fb&&a){$('kcT').textContent='FIRST BLOOD';$('kcT').style.color='#ff4655';$('kcS').textContent=a.name.toUpperCase();$('killcam').classList.add('on');clearTimeout(H.kcT);H.kcT=setTimeout(()=>$('killcam').classList.remove('on'),2200);
+    const now=performance.now();if(now>calloutBusy&&callout('firstblood'))calloutBusy=now+1500;}
+  annCheck();
   // kill card + Noctis callout for multi-kills and streaks
   const st=d.streak===5?'spree':(d.streak===8||(d.streak>8&&d.streak%4===0))?'godlike':null;
   if(a&&(d.multi>=2||st)){const mk=d.multi>=5?'rampage':d.multi===4?'ultra':d.multi===3?'triple':d.multi===2?'double':null;const key=mk||st;
@@ -357,13 +379,16 @@ socket.on('obj',d=>{const who=(H.players.get(d.n)||{}).name||'';const T=d.t,othe
   if(d.e==='cap'){card('CAPTURED!',who.toUpperCase()+' · '+TEAM[other].short,TEAM[other].color);SFX.score();if(performance.now()>voiceEnd)say('ours',{act:'point',talk:true});}
   if(d.e==='return')card('GRIMOIRE RETURNED',TEAM[T].short,TEAM[T].color);
   if(d.e==='hill'){card('HILL CAPTURED',TEAM[T].name,TEAM[T].color);SFX.capture();}});
+// elimination: each round has its own clock; she calls match point / final round as it begins
+socket.on('round',d=>{if(d.e!=='start')return;annReset();const g=(H.rules&&H.rules.goal)||4,A=d.score.A,B=d.score.B;H.score=d.score;
+  if(A===g-1&&B===g-1)fem('finalround');else if(A===g-1||B===g-1)fem('matchpoint');});
 socket.on('round',d=>{if(d.e==='end'){const t=d.win==='draw'?'ROUND DRAW':TEAM[d.win].short+' WINS THE ROUND';$('kcT').textContent=t;$('kcT').style.color=d.win==='draw'?'#ece8e1':TEAM[d.win].color;$('kcS').textContent=TEAM.A.short+' '+d.score.A+' — '+d.score.B+' '+TEAM.B.short;$('killcam').classList.add('on');clearTimeout(H.kcT);H.kcT=setTimeout(()=>$('killcam').classList.remove('on'),3200);SFX.win();H.score=d.score;paintSides();}
   if(d.e==='start'){SFX.go();for(const p of H.players.values())p.alive=true;}});
 socket.on('end',onEnd);
 
 /* ---------- lobby ---------- */
 let started=false;
-function openArena(intro=true){started=true;ac();loadVoice();loadFx();loadMusic();music(H.phase==='lobby'?'lobby':'match');show('start',false);show('lobbyUI');create();
+function openArena(intro=true){started=true;ac();loadVoice();loadFx();loadMusic();loadFem();music(H.phase==='lobby'?'lobby':'match');show('start',false);show('lobbyUI');create();
   if(intro)setTimeout(()=>{const d=say('intro1',{act:'present'});setTimeout(()=>{if(H.phase==='lobby')say('intro2',{act:'point'});},d*1000+300);},700);}
 $('openBtn').onclick=()=>openArena(true);
 // reopened by itself after an update: go straight back to the room (sound wakes up on the first touch)
@@ -373,24 +398,26 @@ document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{const t=b.data
 $('shuffle').onclick=()=>socket.emit('host:shuffle');$('balance').onclick=()=>socket.emit('host:balance');$('startBtn').onclick=()=>{ac();socket.emit('host:start');};
 $('endNow').onclick=()=>socket.emit('host:end');$('again').onclick=()=>socket.emit('host:start');$('toLobby').onclick=()=>socket.emit('host:lobby');
 function resetStage(){spot.visible=false;conf.visible=false;cat.root.position.set(0,0,0);for(const e of STAGE.values()){e.g.visible=true;e.w.pose&&e.w.pose(null);e.w.root.traverse(o=>{if(o.material&&o.material.color&&o.userData.dim){o.material.color.copy(o.userData.dim);delete o.userData.dim;}});}}
-function toLobby(){setTimeout(safeReload,300);music('lobby');document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
+function toLobby(){setTimeout(safeReload,300);music('lobby');document.body.classList.remove('introing');document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
 
 /* ---------- intro: COD-style line-up (7 s) ---------- */
 const CAM={mode:'lobby',t:0,pos:V(0,2.6,13.5),look:V(0,1.3,0)};
 function banner(cls,html,col){const b=$('introBan');b.className=cls;b.innerHTML=html;b.style.color=col;void b.offsetWidth;b.classList.add('on');const sl=$('slash');sl.style.background=col;sl.classList.remove('on');void sl.offsetWidth;sl.classList.add('on');SFX.whoosh();}
-function playIntro(n){music('match',1.2);document.body.classList.remove('end');show('lobbyUI',false);show('endUI',false);show('matchUI',false);use3D=true;resetStage();layoutStage(H.roster);show('intro');
+function playIntro(n){annReset();music('match',1.2);document.body.classList.add('introing');document.body.classList.remove('end');show('lobbyUI',false);show('endUI',false);show('matchUI',false);use3D=true;resetStage();layoutStage(H.roster);show('intro');
   const ffa=H.cfg.mode==='ffa';const mapName=(H.cfg.maps.find(m=>m.id===H.cfg.map)||{}).name||'';
   // poses: front row strikes a stance, back row kneels/points
   let i=0;for(const [nn,e] of STAGE){const p=H.roster.find(x=>x.n===nn);const slot=i++;e.w.play('idle');const P=['ready','point','kneel'];e.w.pose&&e.w.pose(P[(slot+(p&&p.team==='B'?1:0))%3]);}
   CAM.mode='intro';CAM.t=0;
+  // Noctis gives the orders right away (START was just pressed), so he is done before the countdown ends
+  {const k={koth:'koth',ctf:'ctf',elim:'elim',ffa:'ffa',tdm:'orders'}[H.cfg.mode]||'orders';if(n>=5)say(k,{act:ffa?'laugh':'point',talk:true});}
   const team=t=>H.roster.filter(p=>p.team===t).map(p=>esc(p.name.toUpperCase())).join(' · ')||'—';
   if(ffa){banner('C','FREE FOR ALL<small>'+H.roster.map(p=>esc(p.name.toUpperCase())).join(' · ')+'</small>','#ffcf6b');}
   else{banner('L',TEAM.A.name.replace('OF THE ','OF THE<br>').replace('OF ILL','OF<br>ILL')+'<small>'+team('A')+'</small>',TEAM.A.color);
     setTimeout(()=>{if(H.phase==='countdown')banner('R',TEAM.B.name.replace('OF THE ','OF THE<br>')+'<small>'+team('B')+'</small>',TEAM.B.color);},2200);}
   setTimeout(()=>{if(H.phase!=='countdown')return;$('introBan').classList.remove('on');$('slash').classList.remove('on');
     $('vs').innerHTML=`<b>${ffa?'EVERY WIZARD FOR HIMSELF':'ILLUMINATION <span style="display:inline;color:#ffcf6b;letter-spacing:0">VS</span> ECLIPSE'}</b><span>${MODE_NAMES[H.cfg.mode]} · ${esc(mapName.toUpperCase())}</span>`;$('vs').classList.add('on');
-    cat.play('triumph');say(ffa?'ffa':'orders',{talk:true});},4400);
-  let k=n;const step=()=>{if(H.phase!=='countdown'&&k>0)return;if(k<=3){show('bigCount');$('bigCount').textContent=k>0?k:'FIGHT!';if(k>0)SFX.tick();else{SFX.go();say('begin',{talk:false});}}
+    cat.play('triumph');},4400);
+  let k=n;const step=()=>{if(H.phase!=='countdown'&&k>0)return;if(k<=3){show('bigCount');$('bigCount').textContent=k>0?k:'FIGHT!';if(k>0)SFX.tick();else{SFX.go();if(performance.now()>voiceEnd-300)say('begin',{talk:false});}}
     if(k-->0)setTimeout(step,1000);else setTimeout(()=>show('bigCount',false),900);};step();}
 
 /* ---------- match: tactical map (2D, light for the classroom PC) ---------- */
@@ -398,7 +425,7 @@ let use3D=true;const map=$('map');const mg=map.getContext('2d');let MS=1,MOX=0,M
 function sizeMap(){const w=map.parentElement.clientWidth,h=map.parentElement.clientHeight;if(!w||!h)return;const dpr=Math.min(devicePixelRatio,1.5);map.width=w*dpr;map.height=h*dpr;
   MS=Math.min(map.width/(2*A.W+4),map.height/(2*A.D+4));MOX=map.width/2;MOZ=map.height/2;}
 const mx=x=>MOX+x*MS,mz=z=>MOZ+z*MS;
-function showMatch(){music('match');document.body.classList.add('match');show('bigCount');$('bigCount').textContent='FIGHT!';setTimeout(()=>{if(H.phase==='match')show('bigCount',false);},900);use3D=false;show('intro',false);show('lobbyUI',false);show('endUI',false);show('matchUI');H.score={A:0,B:0};for(const p of H.players.values()){p.k=0;p.d=0;p.hp=100;}$('feedH').innerHTML='';
+function showMatch(){music('match');document.body.classList.remove('introing');document.body.classList.add('match');show('bigCount');$('bigCount').textContent='FIGHT!';setTimeout(()=>{if(H.phase==='match')show('bigCount',false);},900);use3D=false;show('intro',false);show('lobbyUI',false);show('endUI',false);show('matchUI');H.score={A:0,B:0};for(const p of H.players.values()){p.k=0;p.d=0;p.hp=100;}$('feedH').innerHTML='';
   const ffa=H.cfg.mode==='ffa';$('hA').textContent=ffa?'LEADERBOARD':TEAM.A.short;$('hB').textContent=ffa?'':TEAM.B.short;$('hA').style.color=ffa?'#ffcf6b':TEAM.A.color;
   requestAnimationFrame(()=>{sizeMap();paintSides();});}
 function paintSides(){const ffa=H.cfg.mode==='ffa';
@@ -452,7 +479,7 @@ function fbLine(s){const f=[];
   if(s.caps)f.push(s.caps+' grimoire capture'+(s.caps>1?'s':'')+'.');if(s.hill>=20)f.push(s.hill+' s holding the hill.');
   if(s.hs>=3)f.push(s.hs+' headshots: precise aim.');if(s.streak>=4)f.push('Streak of '+s.streak+' eliminations.');if(s.dmg>=600)f.push('Huge damage: '+s.dmg+'.');
   return f.length?f.join(' '):'Keep practising movement and cover.';}
-function onEnd(r){music(null);setTimeout(()=>{if(H.phase==='end')music('lobby',4);},5000);document.body.classList.remove('match');document.body.classList.add('end');H.phase='end';H.result=r;use3D=true;show('matchUI',false);show('lobbyUI',false);show('bigCount',false);show('intro',false);
+function onEnd(r){music(null);document.body.classList.remove('introing');setTimeout(()=>{if(H.phase==='end')music('lobby',4);},5000);document.body.classList.remove('match');document.body.classList.add('end');H.phase='end';H.result=r;use3D=true;show('matchUI',false);show('lobbyUI',false);show('bigCount',false);show('intro',false);
   const ffa=r.mode==='ffa';const winner=ffa?r.stats.find(s=>s.n===r.winner):null;
   const winCol=r.win==='draw'?'#ece8e1':ffa?'#ffcf6b':TEAM[r.win].color;
   $('endTitle').innerHTML=(r.win==='draw'?'DRAW':ffa?esc(winner?winner.name.toUpperCase():'')+' WINS':TEAM[r.win].name+' WINS')+`<small>${ffa?(winner?winner.k+' KILLS':''):TEAM.A.short+' '+r.score.A+' — '+r.score.B+' '+TEAM.B.short}</small>`;$('endTitle').style.color=winCol;
@@ -469,11 +496,12 @@ function onEnd(r){music(null);setTimeout(()=>{if(H.phase==='end')music('lobby',4
   const ARC=[[-2.3,.9],[2.3,.9],[-4.2,.2],[4.2,.2],[-6,-.5],[6,-.5],[-7.6,-1.1],[7.6,-1.1]];
   winners.forEach((e,i)=>{const s=ARC[i]||[0,-2];e.target.set(s[0],0,s[1]);e.ry=-s[0]*.06;e.w.pose('victory');e.w.play('party');});
   losers.forEach((e,i)=>{e.target.set((i%2?1:-1)*(9.5+Math.floor(i/2)*1.4),0,-2.2);e.ry=0;e.w.pose('defeat');e.w.root.traverse(o=>{if(o.isSkinnedMesh&&o.material.color&&!o.userData.dim){o.userData.dim=o.material.color.clone();o.material.color.multiplyScalar(.45);}});});
-  const me=STAGE.get(r.mvp);cat.root.position.set(0,1.1,-2.8);
+  const me=STAGE.get(r.mvp);cat.root.position.set(0,2.5,-4.2);
   if(me){me.target.set(0,0,2.1);me.ry=0;me.w.pose('mvp');spot.position.set(0,0,2.1);spot.visible=true;}
   CAM.mode='victory';CAM.t=0;confetti(winCol);SFX.win();cat.play('triumph');
+  const fd=fem(r.timeUp?'timeup':'matchover');setTimeout(()=>{if(H.phase!=='end')return;
   const winKey=r.win==='draw'?'draw':ffa?null:'win'+r.win;const d1=winKey?say(winKey,{act:'triumph'}):say(null,{text:(winner?winner.name:'Someone')+' stands alone. Impressive.',act:'nod'});
-  setTimeout(()=>{if(H.phase==='end'&&mvp){say('mvp',{act:'point'});}},Math.max(2600,d1*1000+200));
+  setTimeout(()=>{if(H.phase==='end'&&mvp){say('mvp',{act:'point'});}},Math.max(2600,d1*1000+200));},fd*1000+250);
   setTimeout(()=>{if(H.phase!=='end')return;CAM.mode='end';['endTitle','fb','cards','table','endActions'].forEach((id,i)=>{const el=$(id);el.style.transition='opacity .5s '+(i*.12)+'s';el.style.opacity=1;});},4800);}
 
 /* ---------- loop ---------- */

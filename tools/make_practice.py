@@ -83,7 +83,7 @@ R("$('code').value=(qs.get('r')||localStorage.getItem('nbg_code')||'').toUpperCa
 R("localStorage.setItem('nbg_code',code);localStorage.setItem('nbg_name',name);localStorage.setItem('nbg_pid_'+code,res.pid);","try{localStorage.setItem('nbg_name',name);}catch(e){}")
 R("const pid=localStorage.getItem('nbg_pid_'+code);","const pid=null;")
 R("socket.on('connect',()=>{if(S.code&&S.phase!=='join')doJoin(true);else if(AUTO&&AUTO===$('code').value.trim().toUpperCase()&&$('name').value.trim()){S.code=AUTO;doJoin(true);}});","")
-R("const AUTO=sessionStorage.getItem('nbg_live');","const AUTO=null;")
+R("let AUTO=sessionStorage.getItem('nbg_live');","let AUTO=null;")
 R("sessionStorage.setItem('nbg_live',code);","")
 R('<div id="lobbyMsg">Waiting for the host to start…</div>',
 '''<div class="botrow"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>

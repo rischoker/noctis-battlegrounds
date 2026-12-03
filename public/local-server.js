@@ -88,7 +88,7 @@ function resetObjectives(r) {
 function startMatch(r) {
   MAP(r).buildNav(); // bots' routes (built once per map)
   if (!MODES[r.mode]) r.mode = 'tdm';
-  r.phase = 'countdown'; r.startsAt = now() + RULES.introSec; r.proj = []; r.score = { A: 0, B: 0 }; r.feed = []; r.result = null; r.round = 1; r.roundEndAt = 0;
+  r.phase = 'countdown'; r.startsAt = now() + RULES.introSec; r.proj = []; r.score = { A: 0, B: 0 }; r.feed = []; r.result = null; r.round = 1; r.roundEndAt = 0; r.firstBlood = false;
   resetObjectives(r);
   for (const p of r.players.values()) {
     Object.assign(p, { hs: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null, cdBolt: 0, cdBlink: 0, respawnAt: 0 });
@@ -118,7 +118,8 @@ function endMatch(r) {
   let potg = null;
   for (const p of list) if (p.bestMulti >= 2 && (!potg || p.bestMulti > potg.multi || (p.bestMulti === potg.multi && p.bestStreak > potg.streak)))
     potg = { n: p.n, name: p.name, skin: p.skin, team: p.team, multi: p.bestMulti, streak: p.bestStreak, at: p.bestMultiAt };
-  r.result = { win, winner, mode: r.mode, map: r.mapId, score: r.score, stats, mvp, potg };
+  const timeUp = r.mode !== 'elim' && r.endsAt && now() >= r.endsAt - 0.05; // ended by the clock, not by reaching the goal
+  r.result = { win, winner, mode: r.mode, map: r.mapId, score: r.score, stats, mvp, potg, timeUp };
   toRoom(r, 'end', r.result);
   for (const p of list) p.alive = false;
 }
@@ -183,6 +184,7 @@ function kill(r, killer, victim, head = false) {
   }
   const ev = { a: killer ? killer.n : 0, v: victim.n, hd: head ? 1 : 0, ax: killer ? r2(killer.x) : 0, az: killer ? r2(killer.z) : 0, vx: r2(victim.x), vz: r2(victim.z),
     multi, streak: killer ? killer.streak : 0, k: killer ? killer.k : 0, score: r.score, rs: victim.respawnAt ? m.respawn : 0 };
+  if (killer && killer !== victim && !r.firstBlood) { r.firstBlood = true; ev.fb = 1; }
   toRoom(r, 'k', ev);
   if (r.mode === 'tdm' && (r.score.A >= m.goal || r.score.B >= m.goal)) endMatch(r);
   else if (r.mode === 'ffa' && killer && killer.k >= m.goal) endMatch(r);

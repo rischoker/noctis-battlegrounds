@@ -1,0 +1,17 @@
+# key start end (seconds) — female announcer (ElevenLabs "Alice", eleven_v4), take of 2026-12-03
+min2 0.00 1.45
+min1 1.78 3.38
+s30 3.46 4.86
+s10 4.90 6.10
+n5 6.34 7.42
+n4 7.46 8.30
+n3 8.34 9.16
+n2 9.18 9.97
+n1 9.97 10.62
+timeup 10.66 11.62
+k5 11.78 13.50
+k3 13.54 15.14
+k1 15.22 16.58
+matchpoint 16.82 17.92
+finalround 18.02 19.28
+matchover 19.30 20.40

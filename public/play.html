@@ -245,7 +245,7 @@ const SFX={cast(){snd('cast_'+SP[S.skin],.5)||tone(880,.14,'triangle',.05,2.2);}
 /* ---------- announcer (multi-kills) ---------- */
 // Noctis calls the streaks (his voice, robotic + reverb). Older clips stay as a fallback.
 const ANN={};const ANN_FILES={double:['sfx/noctis/double.mp3','sfx/double.mp3'],triple:['sfx/noctis/triple.mp3','sfx/triple.mp3'],ultra:['sfx/noctis/ultra.mp3','sfx/monster.mp3'],rampage:['sfx/noctis/rampage.mp3','sfx/rampage.mp3'],
-  spree:['sfx/noctis/spree.mp3'],godlike:['sfx/noctis/godlike.mp3'],stolen:['sfx/noctis/stolen.mp3'],ours:['sfx/noctis/ours.mp3']};
+  spree:['sfx/noctis/spree.mp3'],firstblood:['sfx/noctis/firstblood.mp3'],godlike:['sfx/noctis/godlike.mp3'],stolen:['sfx/noctis/stolen.mp3'],ours:['sfx/noctis/ours.mp3']};
 function loadAnnouncer(){const a=ac();if(!a||ANN.loading)return;ANN.loading=1;
   for(const [k,urls] of Object.entries(ANN_FILES)){const tryN=i=>{if(i>=urls.length)return;fetch(urls[i]).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(b=>a.decodeAudioData(b)).then(buf=>ANN[k]=buf).catch(()=>tryN(i+1));};tryN(0);}}
 let annBusy=0;function announce(keys){const a=ac();if(!a)return;let t=Math.max(a.currentTime,annBusy);for(const k of keys){const buf=ANN[k];if(!buf)continue;const s=a.createBufferSource(),g=a.createGain();g.gain.value=.95;s.buffer=buf;s.connect(g).connect(a.destination);s.start(t);t+=buf.duration+.1;}annBusy=t;}
@@ -379,7 +379,7 @@ const qs=new URLSearchParams(location.search);
 $('code').value=(qs.get('r')||localStorage.getItem('nbg_code')||'').toUpperCase();$('name').value=localStorage.getItem('nbg_name')||'';
 show('join');S.phase='join';
 // a reload in the middle of a session (refresh, new version) rejoins automatically, straight into the running match
-const AUTO=sessionStorage.getItem('nbg_live');let rejoinTries=0;
+let AUTO=sessionStorage.getItem('nbg_live');let rejoinTries=0;
 function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name=$('name').value.trim();if(!code||!name){if(!auto)$('err').textContent='Write the code and your name.';return;}
   ac();loadAnnouncer();loadSnd();const pid=localStorage.getItem('nbg_pid_'+code);
   socket.emit('join',{code,name,pid,look:S.look},res=>{if(!res||!res.ok){
@@ -397,6 +397,9 @@ function enterJoinScreen(){S.phase='join';S.live=false;S.alive=false;document.bo
 // a new version is live: reload as soon as we are not in the middle of a match
 let NEED_RELOAD=false;
 function safeReload(){if(NEED_RELOAD&&(S.phase==='join'||S.phase==='lobby'))location.reload();}
+// the host removed me: forget the room (no auto-rejoin) and go back to the join screen
+socket.on('kicked',()=>{AUTO=null;try{sessionStorage.removeItem('nbg_live');if(S.code)localStorage.removeItem('nbg_pid_'+S.code);}catch(e){}S.code=null;rejoinTries=999;
+  try{document.exitPointerLock&&document.exitPointerLock();}catch(e){}enterJoinScreen();$('err').textContent='The host removed you from the lobby.';setTimeout(()=>socket.connect(),900);});
 socket.on('build',b=>{if(window.__BUILD.indexOf('__')!==0&&b!==window.__BUILD){NEED_RELOAD=true;safeReload();}});
 socket.on('roster',d=>{applyCfg(d.cfg);syncRoster(d.players);});
 socket.on('removed',()=>{localStorage.removeItem('nbg_pid_'+S.code);location.reload();});
@@ -408,15 +411,18 @@ socket.on('spawn',d=>onSpawn(d));
 socket.on('corr',d=>{S.pos.x=d.x;S.pos.z=d.z;if(d.y!=null){S.pos.y=S.y=d.y;S.pos.vy=0;}});
 socket.on('shot',onShot);
 setInterval(()=>{const t0=performance.now();socket.emit('ping2',t0,()=>{S.rtt=performance.now()-t0;});},2000);
-socket.on('s',d=>{const t=performance.now()/1000;$('timer').textContent=Math.floor(d.l/60)+':'+String(d.l%60).padStart(2,'0');if(d.m){S.obj=d.m;}objHUD(d);
+socket.on('s',d=>{const t=performance.now()/1000;$('timer').textContent=Math.floor(d.l/60)+':'+String(d.l%60).padStart(2,'0');
+  // time warnings (the clock jumping up means a new match or round)
+  {if(d.l>=(S.lastL||0)+5)S.tw={};S.lastL=d.l;$('timer').style.color=d.l<=10&&S.phase==='match'?'#ff4655':'';
+   if(S.phase==='match')for(const [w,txt] of [[60,'1 MINUTE LEFT'],[30,'30 SECONDS LEFT'],[10,'10 SECONDS LEFT']])if(d.l<=w&&d.l>w-3&&!S.tw[w]&&((S.rules&&S.rules.matchSec)||240)>w+10){S.tw[w]=1;banner(txt,'','#ffcf6b');}}if(d.m){S.obj=d.m;}objHUD(d);
   for(const [n,x,z,ry,hp,f,y] of d.p){const e=ENT.get(n);if(!e)continue;e.buf.push({t,x,z,ry,hp,f,y:y||0});if(e.buf.length>8)e.buf.shift();e.hp=hp;
     const alive=!!(f&1);if(alive!==e.alive){e.alive=alive;if(!alive)e.w.play('die');else{e.w.play('revive');e.buf=[{t,x,z,ry,hp,f}];}}
     if(n===S.n){if(hp!==S.hp){S.hp=hp;hpUI();}S.prot=!!(f&8);}}});
 socket.on('k',d=>{if(S.mode!=='ffa'){$('sA').textContent=d.score.A;$('sB').textContent=d.score.B;}
   const el=document.createElement('div');const ca=colOf(d.a),cv=colOf(d.v);
   el.innerHTML=`<span style="color:${ca}">${esc(nameOf(d.a))}</span> ${d.hd?'<b style="color:#ffcf6b">◎</b>':'✦'} <span style="color:${cv}">${esc(nameOf(d.v))}</span>`;$('feed').prepend(el);setTimeout(()=>el.remove(),5000);while($('feed').children.length>4)$('feed').lastChild.remove();
-  if(d.a===S.n&&d.v!==S.n){SFX.kill();const st=STREAK_TXT(d.streak);const q=[];if(d.multi>=2)q.push(MULTI_KEY(d.multi));if(st)q.push(st.key);announce(q);
-    banner(d.multi>=2?MULTI_TXT(d.multi):st?st.txt:d.hd?'HEADSHOT':'ELIMINATED','<small>'+esc(nameOf(d.v))+(d.multi>=2&&st?' · '+st.txt:'')+'</small>',S.mode==='ffa'?SPELLCOL[S.skin]:TEAM[S.team].color);}
+  if(d.a===S.n&&d.v!==S.n){SFX.kill();const st=STREAK_TXT(d.streak);const q=[];if(d.fb)q.push('firstblood');if(d.multi>=2)q.push(MULTI_KEY(d.multi));if(st)q.push(st.key);announce(q);
+    banner(d.fb?'FIRST BLOOD':d.multi>=2?MULTI_TXT(d.multi):st?st.txt:d.hd?'HEADSHOT':'ELIMINATED','<small>'+esc(nameOf(d.v))+(d.multi>=2&&st?' · '+st.txt:'')+'</small>',S.mode==='ffa'?SPELLCOL[S.skin]:TEAM[S.team].color);}
   {const v=ENT.get(d.v);if(v){const c=colOf(d.v);for(let i=0;i<18;i++)emit(v.x+(Math.random()-.5)*.6,(v.y||0)+.4+Math.random()*1.4,v.z+(Math.random()-.5)*.6,(Math.random()-.5)*.6,1.5+Math.random()*2,(Math.random()-.5)*.6,1.1,.35,i%3?c:'#ffffff',{drag:1.2,flick:1});}}
   if(d.v===S.n){S.alive=false;S.killer=d.a;S.deadUntil=d.rs?performance.now()/1000+d.rs:0;SFX.die();{const me=ENT.get(S.n);if(me)me.w.play('die');}$('deadBy').textContent=d.a&&d.a!==S.n?'by '+nameOf(d.a):'';show('dead');show('ctrl',false);}});
 socket.on('obj',d=>{const mine=d.t===S.team,who=d.n?nameOf(d.n):'';

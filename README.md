@@ -20,7 +20,7 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 | Free for All | Todos contra todos, 15 eliminaciones | 4:00 | 3 s |
 
   El grimorio cae donde muere quien lo lleva; vuelve solo a los 15 s o si alguien de su orden lo toca.
-- **Mapas:** Castillo Noctis (atardecer), Biblioteca Arcana (estantes, mezzanines, velas flotantes) y Puerto Nocturno (muelles, canal que frena, barco central, torres de vigía).
+- **Mapas:** Noctis Castle (atardecer), Arcane Library (estantes, mezzanines, velas flotantes) y Night Harbor (muelles, canal que frena, barco central, torres de vigía).
 - **Inicio de partida:** presentación estilo COD Mobile en el proyector (cada orden posando, VS, modo y mapa, cuenta 3-2-1). **Final:** los ganadores posan alrededor de Noctis, el MVP flota bajo un foco, confeti; luego tabla, MVP, Play of the game y retroalimentación.
 - **Controles del celular:** joystick a la izquierda, deslizar a la derecha para girar, **CAST**, **JUMP**, **CROUCH**. En PC: WASD, clic para disparar, Espacio salta, C agacha, H muestra hitboxes.
 - **Puntería:** sin recoil (el hechizo va exactamente a la mira; solo en el aire se abre un poco). En celular hay *aim assist* suave: si un enemigo está cerca de la mira y te mueves, giras o disparas, la vista gira un poco hacia él y la cámara se frena sobre él. Nunca dispara ni corrige el tiro por ti. En PC con mouse no hay asistencia.
@@ -35,6 +35,12 @@ Para regenerar sus archivos: `python3 tools/chibi_build.py <carpeta con Mage/ Mo
 
 - **Efectos** (`public/sfx/fx/`, ElevenLabs): cada hechizo con 4 tomas que se alternan, impactos, headshot, daño, muerte, kill, salto, aterrizaje, pasos (en silencio al ir agachado), respawn; en el proyector: jugador entra, cuenta regresiva, gong de inicio, victoria, alarma de grimorio robado, captura, colina. Si un archivo no carga suena el tono sintético de respaldo.
 - **Música** (`public/sfx/music/`, solo el proyector; los teléfonos nunca la descargan): *Angelic Warfare* en el lobby y *Military Warzone* durante la intro y la partida. Hace fundido entre pistas y baja de volumen mientras Noctis habla.
+
+## Locutora (ElevenLabs · Alice) y otras funciones del proyector
+
+- **Locutora** (`public/sfx/announcer/`, cortes en `tools/announcer_cuts.txt`), solo en el proyector: "Two minutes / One minute remaining", "Thirty seconds", "Ten seconds", cuenta 5-4-3-2-1, "Time's up!" o "Match over." al final (antes de que Noctis nombre al ganador), "Five / Three / One kill(s) remaining" (TDM y FFA), "Match point!" (CTG, KOTH, Elimination) y "Final round!". En los teléfonos aparecen avisos de 1 minuto, 30 y 10 segundos y el reloj se pone rojo.
+- **First Blood**: Noctis lo anuncia (voz robótica) en el proyector y en el teléfono de quien hizo la primera baja.
+- **Sacar jugadores**: en el lobby del proyector, ✕ junto al nombre; un segundo toque (KICK?) confirma. El teléfono vuelve a la pantalla de entrada y no se reconecta solo.
 
 ## Voz de Noctis (ElevenLabs · Cassius)
 
@@ -61,9 +67,9 @@ Para regenerar sus archivos: `python3 tools/chibi_build.py <carpeta con Mage/ Mo
 ## Mapas
 
 Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisiones, disparos y bots, con navegación A* automática). Render 3D por tema en `public/lib/arena3d.js` (texturas procedurales, sin descargas extra).
-- **Castillo Noctis:** patio largo con balcón (norte), torreón de dos pisos (centro, colina), galerías estrechas (sur).
-- **Biblioteca Arcana:** mezzanines de lectura con escaleras junto a cada base, pasillos de estanterías, rotonda de columnas con el orbe (colina), archivo sur.
-- **Puerto Nocturno:** muelles a ambos lados de un canal (el agua frena), dos puentes, barco atracado con cubierta a 1.4 m (colina), bodegas y torres de vigía.
+- **Noctis Castle:** patio largo con balcón (norte), torreón de dos pisos (centro, colina), galerías estrechas (sur).
+- **Arcane Library:** mezzanines de lectura con escaleras junto a cada base, pasillos de estanterías, rotonda de columnas con el orbe (colina), archivo sur.
+- **Night Harbor:** muelles a ambos lados de un canal (el agua frena), dos puentes, barco atracado con cubierta a 1.4 m (colina), bodegas y torres de vigía.
 - Decoración: KayKit Medieval Hexagon (Kay Lousberg, CC0) y Kenney (CC0).
 
 ## Pendiente (siguientes versiones)

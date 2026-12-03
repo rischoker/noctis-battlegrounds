@@ -1,5 +1,5 @@
 // Builds the 3D arena for the phones from the shared map geometry (shared/arena.js):
-// Castillo Noctis (sunset castle), Biblioteca Arcana (candle-lit library) and Puerto Nocturno (night harbour).
+// Noctis Castle (sunset castle), Arcane Library (candle-lit library) and Night Harbor (night harbour).
 // What you see is exactly what you collide with and shoot at.
 // © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Props: KayKit by Kay Lousberg (CC0), Kenney (CC0).
 import * as THREE from 'three';
