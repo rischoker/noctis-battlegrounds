@@ -334,11 +334,71 @@ function makeChar(K){
   function armFix(){mesh.getWorldDirection(fw);{const h=bones.Head,rt=V(1,0,0);h.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(h.quaternion);qr.setFromAxisAngle(rt.applyQuaternion(rootG.getWorldQuaternion(new THREE.Quaternion())),K.headTilt);qa.premultiply(qr);h.quaternion.copy(qp.invert().multiply(qa));}for(const [nm,sg] of [['upperarm_l',1],['upperarm_r',-1]]){const b=bones[nm];b.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(b.quaternion);
       qr.setFromAxisAngle(fw,K.armSpread*sg);qa.premultiply(qr);b.quaternion.copy(qp.invert().multiply(qa));}}
   const face=K.face||null;let faceT=0,faceCur='normal';
+  /* ---------- chibi animator: fully procedural on top of the model's own rest pose ----------
+     (the human mocap clips made the big-headed chibis hunch and drag their arms) */
+  let pT=Math.random()*10,hitT=0,partyOn=false,cheerK=0,swayV=0;
+  const ALLB=list.map((b,i)=>[b,RIG.bindPose[i]]);
+  function chibiAnim(dt){
+    rootG.getWorldQuaternion(qL);LAT.set(1,0,0).applyQuaternion(qL);FWD.set(0,0,1).applyQuaternion(qL);UP.set(0,1,0).applyQuaternion(qL);
+    pT+=dt;walkW+=(walkTarget-walkW)*Math.min(1,dt*9);airK+=((air?1:0)-airK)*Math.min(1,dt*12);crouchK+=((crouchOn?1:0)-crouchK)*Math.min(1,dt*12);
+    const ck=crouchK*(1-airK),w=walkW*(1-airK),idle=(1-walkW)*(1-airK),sw=Math.sin(phase),cw=Math.cos(phase);
+    hitT=Math.max(0,hitT-dt);const hk=e3(hitT/.35)*(hitT>0?1:0);landT=Math.max(0,landT-dt*5);
+    cheerK+=((cheerT>0?1:0)-cheerK)*Math.min(1,dt*6);if(cheerT>0)cheerT-=dt;const hopK=Math.max(cheerK,partyOn?1:0);
+    // --- cast: wind-up → slash across → staff points at the target → settle (alternating sides)
+    let aL=0,aU=0,eL=0,tU=0,point=0,twist=0,lOut=0;
+    if(castT>=0){castT+=dt;const T=castT/.5,d=castDir;
+      if(T<.22){const k=e3(T/.22);aL=-.8*k;aU=.55*k*d;eL=-.5*k;tU=.22*k*d;point=-.3*k;lOut=.3*k;}
+      else if(T<.46){const k=e3((T-.22)/.24);aL=-.8-.6*k;aU=(.55-1.0*k)*d;eL=-.5+.45*k;tU=(.22-.5*k)*d;point=-.3+1.6*k;lOut=.3+.15*k;}
+      else if(T<1){const k=e3((T-.46)/.54);aL=-1.4*(1-k);aU=-.45*d*(1-k);eL=-.05*(1-k);tU=-.28*d*(1-k);point=1.3*(1-k);lOut=.45*(1-k);}
+      else castT=-1;
+      twist=tU*1.4;}
+    // --- legs: stride, knee lift, jump tuck, crouch
+    rotW(bones.thigh_l,LAT,-sw*.85*w-.75*airK-1.0*ck);rotW(bones.thigh_r,LAT,sw*.85*w-.45*airK-1.0*ck);
+    rotW(bones.calf_l,LAT,Math.max(0,sw)*1.0*w+1.2*airK+1.6*ck);rotW(bones.calf_r,LAT,Math.max(0,-sw)*1.0*w+.8*airK+1.6*ck);
+    rotW(bones.foot_l,LAT,-.3*airK-.5*ck);rotW(bones.foot_r,LAT,-.3*airK-.5*ck);
+    // --- body: bounce, a little hip sway, upright chest (no hunch), breathing when still
+    const breath=Math.sin(pT*2.3);
+    mesh.position.y=Math.abs(cw)*.045*w+breath*.006*idle-.07*ck+Math.abs(Math.sin(pT*7))*.05*hopK;
+    mesh.rotation.x=0;mesh.rotation.z=sw*.04*w;mesh.scale.set(1+landT*.1,1-landT*.12-.06*ck,1+landT*.1);
+    rotW(bones.pelvis,UP,-sw*.08*w);
+    rotW(bones.spine_01,LAT,.05*w+.22*ck-.25*hk);rotW(bones.spine_02,UP,sw*.12*w+tU);rotW(bones.spine_03,LAT,breath*.02*idle-.12*hk);
+    rotW(bones.Head,LAT,-.05*w-.18*ck+Math.sin(pT*.7)*.03*idle-.15*hk+Math.sin(pT*9)*.04*cheerK);rotW(bones.Head,UP,-sw*.1*w-tU*.6+Math.sin(pT*.45)*.08*idle);rotW(bones.Head,FWD,Math.sin(pT*4)*.12*cheerK);
+    // --- arms: relaxed (down from the T-ish rest pose, elbows soft), swing opposite to the legs; the staff hand stays in front
+    const air2=airK*.5;
+    rotW(bones.upperarm_l,FWD,-.38+breath*.03*idle+air2+lOut+1.25*cheerK+Math.sin(pT*9)*.25*cheerK);rotW(bones.upperarm_l,LAT,-.12+sw*.6*w+.2*lOut);
+    rotW(bones.lowerarm_l,LAT,-.35-.25*w);
+    rotW(bones.upperarm_r,FWD,.32-breath*.03*idle-air2-1.1*cheerK);rotW(bones.upperarm_r,LAT,-.4-sw*.18*w+aL-.3*cheerK);rotW(bones.upperarm_r,UP,aU);
+    rotW(bones.lowerarm_r,LAT,-.55+eL);
+    // hit: a quick flinch back; death: fall on the back with the arms out
+    if(dieT>=0){dieT+=dt;const k=e3(dieT/.5);rootG.rotation.x=-k*1.45;rootG.position.y=-clamp((dieT-1.5)/.7,0,1)*.7;rotW(bones.upperarm_l,FWD,.9*k);rotW(bones.upperarm_r,FWD,-.9*k);}
+    // held poses (intro line-up, victory, MVP)
+    {const want=poseName&&poseName!=='idle'?1:0;poseK+=(want-poseK)*Math.min(1,dt*5);poseT+=dt;const k=EASE.out(poseK);
+     if(poseK>.01&&poseName){const P=CPOSES[poseName]||CPOSES.ready;const r=P(poseT);
+       for(const [bn,ax,a] of r.b){const axis=ax==='x'?LAT:ax==='y'?UP:FWD;rotW(bones[bn],axis,a*k);}
+       mesh.position.y+=(r.y||0)*k;point+=(r.point||0)*k;twist+=(r.twist||0)*k;if(r.glow)glowT=Math.max(glowT,.3);}}
+    staffPivot.userData.swing=[point,twist*.9];}
+  // chibi poses (on top of the relaxed stance above)
+  const CPOSES={
+    ready:t=>({b:[['thigh_l','x',-.3],['calf_l','x',.35],['thigh_r','x',.2],['spine_02','y',-.3],['upperarm_r','x',-.7],['lowerarm_r','x',-.3],['upperarm_l','z',.35],['Head','y',.2]],y:-.02,point:.5,twist:-.15}),
+    kneel:t=>({b:[['thigh_l','x',-1.5],['calf_l','x',1.5],['thigh_r','x',.5],['calf_r','x',1.9],['spine_01','x',.15],['upperarm_r','x',-.4],['Head','x',-.1]],y:-.09,point:-.1}),
+    victory:t=>({b:[['upperarm_r','z',-1.15],['upperarm_r','x',-.45],['lowerarm_r','x',.2],['upperarm_l','z',1.35+Math.sin(t*7)*.22],['lowerarm_l','x',-.3],['spine_03','x',-.08],['Head','x',-.12],['Head','z',Math.sin(t*3)*.1]],y:Math.abs(Math.sin(t*4))*.06,point:-.15,glow:1}),
+    mvp:t=>({b:[['upperarm_r','x',-1.3-Math.sin(t*2)*.15],['upperarm_r','z',-.5],['upperarm_l','z',1.3],['lowerarm_l','x',-.3],['spine_03','x',-.12],['Head','x',-.18],['thigh_l','x',-.35],['calf_l','x',.7]],y:.32+Math.sin(t*1.6)*.06,point:.3,twist:Math.sin(t*1.2)*.15,glow:1}),
+    point:t=>({b:[['upperarm_r','x',-1.4],['lowerarm_r','x',.4],['spine_02','y',-.3],['upperarm_l','z',.3],['Head','y',.15]],point:1.3,glow:1}),
+    defeat:t=>({b:[['spine_01','x',.25],['Head','x',.4],['upperarm_l','z',-.2],['upperarm_r','z',.2]],y:-.02,point:-.3}),
+    idle:t=>({b:[]})};
   return {root:rootG,skin,kind:K.kind||'wizard',
     stride(dist,dt,inAir=false){phase+=dist/(.95*(K.strideK||1))*Math.PI;walkTarget=dist/Math.max(dt,1e-3)>.6?1:0;if(air&&!inAir)landT=1;air=inAir;},
     crouch(on){crouchOn=!!on;},
-    pose(nm){if(nm!==poseName){poseName=nm;poseT=0;}if(nm==='victory'||nm==='mvp')to('Dance_Loop',.3),setTimeout(()=>{if(poseName===nm&&!dead)to('Idle_Loop',.4);},900);},
+    pose(nm){if(nm!==poseName){poseName=nm;poseT=0;}if(K.proc){partyOn=nm==='victory';return;}if(nm==='victory'||nm==='mvp')to('Dance_Loop',.3),setTimeout(()=>{if(poseName===nm&&!dead)to('Idle_Loop',.4);},900);},
     play(nm){if(dead&&nm!=='revive')return;
+      if(K.proc){
+        if(nm==='walk'||nm==='run'){walkTarget=1;return;}if(nm==='stop'){walkTarget=0;return;}
+        if(nm==='swing'||nm==='cast'){castT=0;castDir*=-1;glowT=.5;if(face)faceT=.45;return;}
+        if(nm==='hit'){hitT=.35;flash=1;return;}
+        if(nm==='cheer'){cheerT=1.8;return;}if(nm==='party'){partyOn=true;return;}
+        if(nm==='none'||nm==='sad'||nm==='idle'){partyOn=false;cheerT=0;return;}
+        if(nm==='die'){dead=true;dieT=0;flash=1;castT=-1;return;}
+        if(nm==='revive'){dead=false;dieT=-1;rootG.rotation.x=0;rootG.position.y=0;}return;}
       if(nm==='walk'||nm==='run'){walkTarget=1;return;}
       if(nm==='stop'){walkTarget=0;return;}
       if(nm==='swing'){castT=0;castDir*=-1;glowT=.5;if(face)faceT=.45;return;}
@@ -353,9 +413,9 @@ function makeChar(K){
       if(nm==='revive'){dead=false;dieT=-1;rootG.rotation.x=0;rootG.position.y=0;base='Idle_Loop';to('Idle_Loop',.3);}},
     handWorld(){const v=V();gem.getWorldPosition(v);return v;},
     chest(){const v=V();bones.spine_03.getWorldPosition(v);return v;},
-    update(dt){for(const [b,q] of OVB)b.quaternion.copy(q);mixer.update(dt);armFix();
-      mesh.updateMatrixWorld(true);overlays(dt);mesh.updateMatrixWorld(true);bones.hand_r.getWorldPosition(hv);rootG.worldToLocal(hv);staffPivot.position.lerp(hv,staffPivot.userData.init?Math.min(1,dt*18):1);staffPivot.userData.init=1;
-      const want=(glowT>0&&base!=='Spell_Simple_Idle_Loop')?.55:.08;tilt+=(want-tilt)*Math.min(1,dt*8);{const swg=staffPivot.userData.swing||[0,0];const fall=dieT>=0?e3(dieT/.6)*1.3:0;staffPivot.rotation.set(tilt+swg[0]+fall,swg[1]*.6,-.12-swg[1]*.9);}if(cheerT>0){cheerT-=dt;if(cheerT<=0&&!dead)to('Idle_Loop',.4);}
+    update(dt){if(K.proc){for(const [b,bp] of ALLB){b.position.copy(bp.p);b.quaternion.copy(bp.q);}mesh.updateMatrixWorld(true);chibiAnim(dt);}
+      else{for(const [b,q] of OVB)b.quaternion.copy(q);mixer.update(dt);armFix();mesh.updateMatrixWorld(true);overlays(dt);}mesh.updateMatrixWorld(true);bones.hand_r.getWorldPosition(hv);rootG.worldToLocal(hv);staffPivot.position.lerp(hv,staffPivot.userData.init?Math.min(1,dt*18):1);staffPivot.userData.init=1;
+      const want=(glowT>0&&base!=='Spell_Simple_Idle_Loop')?.55:.08;tilt+=(want-tilt)*Math.min(1,dt*8);{const swg=staffPivot.userData.swing||[0,0];const fall=dieT>=0?e3(dieT/.6)*1.3:0;staffPivot.rotation.set(tilt+swg[0]+fall,swg[1]*.6,-.12-swg[1]*.9);}if(!K.proc&&cheerT>0){cheerT-=dt;if(cheerT<=0&&!dead)to('Idle_Loop',.4);}
       glowT-=dt;glowK+=((glowT>0?1:0)-glowK)*Math.min(1,dt*8);gem.material.opacity=.55+glowK*.45;gem.scale.setScalar(.45+glowK*.55+Math.sin(performance.now()*.012)*.06*glowK);
       flash=Math.max(0,flash-dt*2.5);for(const m of mats)m.emissive.setRGB(flash*.38,flash*.04,flash*.04);
       if(K.tick)K.tick(dt,{walk:walkW,air:airK,dead});
@@ -473,7 +533,7 @@ function makeChibi(skin,look={}){
   const face={set(n){const f=FACES[n]||FACES.normal;eyeMap.offset.set(f[0],f[1]);},blink(){blinkT-=1/60;if(blinkT<-.12){blinkT=2.5+Math.random()*3.5;}return blinkT<0;}};
   // hair tails swing with the steps
   let T=Math.random()*5;const piv=extras.children.filter(o=>o.userData.swing);
-  const ch=makeChar({skin,bones,list,mesh:body,mats,bindPose:CRIG.bindPose,clips:CRIG.clips,staff:chStaff(cls),SL:.95,headTilt:0,armSpread:.12,legK:CRIG.legK,strideK:.62,face,kind:'chibi',
+  const ch=makeChar({skin,bones,list,mesh:body,mats,bindPose:CRIG.bindPose,clips:CRIG.clips,staff:chStaff(cls),SL:.95,headTilt:0,armSpread:.12,legK:CRIG.legK,strideK:.85,face,kind:'chibi',proc:true,
     tick(dt,s){T+=dt*(4+s.walk*6);for(const [i,p] of piv.entries()){const k=p.userData.swing;p.rotation.z=Math.sin(T+i*1.7)*.12*k*(.4+s.walk);p.rotation.x=.25*s.walk*k+Math.sin(T*.5+i)*.05+s.air*.4*k;}}});
   return ch;}
 function makeAvatar(skin,look){return makeChibi(skin,look||{});}

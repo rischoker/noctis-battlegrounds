@@ -206,7 +206,12 @@ addEventListener('resize',resize);resize();
 /* ---------- sound (synth, no files) ---------- */
 let AC=null;function ac(){if(!AC)try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}if(AC&&AC.state==='suspended')AC.resume();return AC;}
 function tone(f,d,type='sine',v=.05,slide=1,delay=0){const a=ac();if(!a)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02);}
-const SFX={cast(){tone(880,.14,'triangle',.05,2.2);},hit(){tone(1400,.06,'square',.04);tone(1800,.05,'square',.03,1,.04);},hurt(){tone(180,.2,'sawtooth',.06,.5);},
+// a tone placed in the world: quieter with distance, panned left/right from where you are looking
+function toneAt(x,z,f,d,type='triangle',v=.05,slide=1){const a=ac();if(!a||!S.pos)return;const dx=x-S.pos.x,dz=z-S.pos.z,dist=Math.hypot(dx,dz);const k=clamp(1-dist/48,.06,1);
+  let ang=Math.atan2(dx,dz)-S.yaw;ang=Math.atan2(Math.sin(ang),Math.cos(ang));const t=a.currentTime,o=a.createOscillator(),g=a.createGain(),p=a.createStereoPanner?a.createStereoPanner():null;
+  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+d);g.gain.setValueAtTime(v*k*k,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  if(p){p.pan.value=clamp(-Math.sin(ang),-1,1)*.8;o.connect(g).connect(p).connect(a.destination);}else o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02);}
+const SFX={cast(){tone(880,.14,'triangle',.05,2.2);},castAt(x,z){toneAt(x,z,760,.16,'triangle',.06,2.0);toneAt(x,z,240,.12,'sine',.05,.5);},hit(){tone(1400,.06,'square',.04);tone(1800,.05,'square',.03,1,.04);},hurt(){tone(180,.2,'sawtooth',.06,.5);},
   kill(){[660,990,1320].forEach((f,i)=>tone(f,.15,'triangle',.06,1,i*.06));},die(){[400,300,200].forEach((f,i)=>tone(f,.25,'sawtooth',.05,.7,i*.12));},blink(){tone(300,.2,'sine',.06,4);},head(){tone(1900,.09,'square',.05);tone(2600,.12,'triangle',.05,1,.05);},tick(){tone(1000,.08,'square',.04);}};
 
 /* ---------- announcer (multi-kills) ---------- */
@@ -335,7 +340,7 @@ function traceLocal(o,d,maxT,skipN){let t=A.ray3(o.x,o.y,o.z,d.x,d.y,d.z,maxT),e
   for(const e of ENT.values()){if(e.n===skipN||!e.alive||!e.g.visible)continue;const h=A.hitWizard(o.x,o.y,o.z,d.x,d.y,d.z,t,e.x,e.y||0,e.z,!!e.crouch,e.chibi);if(h&&h.t<t){t=h.t;ent=e;head=h.head;}}
   return {t,ent,head};}
 function onShot(d){const col=SPELLCOL[d.s]||'#fff';const e=ENT.get(d.o);
-  if(d.o!==S.n){const from=e&&e.g.visible?e.w.handWorld():V(d.x0,d.y0,d.z0);beam(from,V(d.x1,d.y1,d.z1),col,d.s,!!d.hd);if(e)e.w.play('swing');}
+  if(d.o!==S.n){const from=e&&e.g.visible?e.w.handWorld():V(d.x0,d.y0,d.z0);beam(from,V(d.x1,d.y1,d.z1),col,d.s,!!d.hd);if(e)e.w.play('swing');if(S.phase==='match')SFX.castAt(d.x0,d.z0);}
   if(d.h){const t=ENT.get(d.h);if(t){t.hp=d.hp;t.w.play('hit');}
     if(d.o===S.n&&d.h!==S.n){if(d.hd){SFX.head();}else SFX.hit();const hm=$('hitm');hm.classList.toggle('head',!!d.hd);hm.style.opacity=1;setTimeout(()=>hm.style.opacity=0,d.hd?220:120);}
     if(d.h===S.n){S.hp=d.hp;hpUI();SFX.hurt();$('vign').style.opacity=1;setTimeout(()=>$('vign').style.opacity=0,220);}}}
