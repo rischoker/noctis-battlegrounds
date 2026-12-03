@@ -189,6 +189,17 @@ const SFX={join(){tone(660,.12,'triangle',.05);tone(990,.15,'triangle',.05,1,.08
   tick(){tone(900,.1,'square',.05);},go(){[523,659,784,1047].forEach((f,i)=>tone(f,.3,'triangle',.07,1,i*.06));},win(){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,'triangle',.06,1,i*.12));},
   whoosh(){const a=ac();if(!a)return;const n=a.createBufferSource(),b=a.createBuffer(1,a.sampleRate*.5,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);n.buffer=b;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(400,a.currentTime);f.frequency.exponentialRampToValueAtTime(3000,a.currentTime+.4);const g=a.createGain();g.gain.value=.12;n.connect(f).connect(g).connect(a.destination);n.start();},
   boom(){tone(80,.6,'sine',.18,.4);tone(160,.3,'sawtooth',.05,.3);}};
+/* recorded effects (ElevenLabs) in sfx/fx/: they replace the synth tones above once loaded */
+const FX={},FXN=['join','kill','tick','go','win','whoosh','alarm','capture','score','lobby'];
+function loadFx(){const a=ac();if(!a||FX._l)return;FX._l=1;
+  for(const k of FXN)fetch('sfx/fx/'+k+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(b=>a.decodeAudioData(b)).then(buf=>{FX[k]=buf;if(k==='lobby')amb(H.phase==='lobby');}).catch(()=>{});}
+function fx(k,v=.7){const a=ac(),b=FX[k];if(!a||!b)return false;const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=v;s.connect(g).connect(a.destination);s.start();return true;}
+for(const [k,v] of [['join',.6],['kill',.55],['tick',.7],['go',.9],['win',.8],['whoosh',.7]]){const syn=SFX[k];SFX[k]=()=>{fx(k,v)||syn();};}
+SFX.alarm=()=>{fx('alarm',.6)||SFX.multi();};SFX.capture=()=>{fx('capture',.7)||SFX.tick();};SFX.score=()=>{fx('score',.85)||SFX.win();};
+// lobby ambience: a soft loop that fades in while the lobby is up and out when the match begins
+let AMB=null;function amb(on){const a=ac();if(!a||!started)return;
+  if(on&&!AMB&&FX.lobby){const s=a.createBufferSource(),g=a.createGain();s.buffer=FX.lobby;s.loop=true;g.gain.setValueAtTime(0,a.currentTime);g.gain.linearRampToValueAtTime(.35,a.currentTime+2);s.connect(g).connect(a.destination);s.start();AMB={s,g};}
+  else if(!on&&AMB){const {s,g}=AMB;AMB=null;g.gain.cancelScheduledValues(a.currentTime);g.gain.setValueAtTime(g.gain.value,a.currentTime);g.gain.linearRampToValueAtTime(0,a.currentTime+1.2);s.stop(a.currentTime+1.3);}}
 
 /* ---------- Noctis: his own voice (ElevenLabs "Cassius"), browser voice as a fallback ---------- */
 // lines live in sfx/noctis/<key>.mp3; the streak calls are processed (robotic + reverb)
@@ -331,17 +342,17 @@ socket.on('k',d=>{if(d.score)H.score=d.score;const a=H.players.get(d.a),v=H.play
   paintSides();});
 socket.on('obj',d=>{const who=(H.players.get(d.n)||{}).name||'';const T=d.t,other=T==='A'?'B':'A';
   const card=(t,s,c)=>{$('kcT').textContent=t;$('kcT').style.color=c;$('kcS').textContent=s;$('killcam').classList.add('on');clearTimeout(H.kcT);H.kcT=setTimeout(()=>$('killcam').classList.remove('on'),2000);};
-  if(d.e==='take'){card('GRIMOIRE STOLEN',who.toUpperCase()+' · '+TEAM[other].short,TEAM[other].color);SFX.multi();}
-  if(d.e==='cap'){card('CAPTURED!',who.toUpperCase()+' · '+TEAM[other].short,TEAM[other].color);SFX.win();if(performance.now()>voiceEnd)say('ours',{act:'point',talk:true});}
+  if(d.e==='take'){card('GRIMOIRE STOLEN',who.toUpperCase()+' · '+TEAM[other].short,TEAM[other].color);SFX.alarm();}
+  if(d.e==='cap'){card('CAPTURED!',who.toUpperCase()+' · '+TEAM[other].short,TEAM[other].color);SFX.score();if(performance.now()>voiceEnd)say('ours',{act:'point',talk:true});}
   if(d.e==='return')card('GRIMOIRE RETURNED',TEAM[T].short,TEAM[T].color);
-  if(d.e==='hill'){card('HILL CAPTURED',TEAM[T].name,TEAM[T].color);SFX.tick();}});
+  if(d.e==='hill'){card('HILL CAPTURED',TEAM[T].name,TEAM[T].color);SFX.capture();}});
 socket.on('round',d=>{if(d.e==='end'){const t=d.win==='draw'?'ROUND DRAW':TEAM[d.win].short+' WINS THE ROUND';$('kcT').textContent=t;$('kcT').style.color=d.win==='draw'?'#ece8e1':TEAM[d.win].color;$('kcS').textContent=TEAM.A.short+' '+d.score.A+' — '+d.score.B+' '+TEAM.B.short;$('killcam').classList.add('on');clearTimeout(H.kcT);H.kcT=setTimeout(()=>$('killcam').classList.remove('on'),3200);SFX.win();H.score=d.score;paintSides();}
   if(d.e==='start'){SFX.go();for(const p of H.players.values())p.alive=true;}});
 socket.on('end',onEnd);
 
 /* ---------- lobby ---------- */
 let started=false;
-function openArena(intro=true){started=true;ac();loadVoice();show('start',false);show('lobbyUI');create();
+function openArena(intro=true){started=true;ac();loadVoice();loadFx();show('start',false);show('lobbyUI');create();
   if(intro)setTimeout(()=>{const d=say('intro1',{act:'present'});setTimeout(()=>{if(H.phase==='lobby')say('intro2',{act:'point'});},d*1000+300);},700);}
 $('openBtn').onclick=()=>openArena(true);
 // reopened by itself after an update: go straight back to the room (sound wakes up on the first touch)
@@ -351,12 +362,12 @@ document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{const t=b.data
 $('shuffle').onclick=()=>socket.emit('host:shuffle');$('balance').onclick=()=>socket.emit('host:balance');$('startBtn').onclick=()=>{ac();socket.emit('host:start');};
 $('endNow').onclick=()=>socket.emit('host:end');$('again').onclick=()=>socket.emit('host:start');$('toLobby').onclick=()=>socket.emit('host:lobby');
 function resetStage(){spot.visible=false;conf.visible=false;cat.root.position.set(0,0,0);for(const e of STAGE.values()){e.g.visible=true;e.w.pose&&e.w.pose(null);e.w.root.traverse(o=>{if(o.material&&o.material.color&&o.userData.dim){o.material.color.copy(o.userData.dim);delete o.userData.dim;}});}}
-function toLobby(){setTimeout(safeReload,300);document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
+function toLobby(){setTimeout(safeReload,300);amb(true);document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
 
 /* ---------- intro: COD-style line-up (7 s) ---------- */
 const CAM={mode:'lobby',t:0,pos:V(0,2.6,13.5),look:V(0,1.3,0)};
 function banner(cls,html,col){const b=$('introBan');b.className=cls;b.innerHTML=html;b.style.color=col;void b.offsetWidth;b.classList.add('on');const sl=$('slash');sl.style.background=col;sl.classList.remove('on');void sl.offsetWidth;sl.classList.add('on');SFX.whoosh();}
-function playIntro(n){document.body.classList.remove('end');show('lobbyUI',false);show('endUI',false);show('matchUI',false);use3D=true;resetStage();layoutStage(H.roster);show('intro');
+function playIntro(n){amb(false);document.body.classList.remove('end');show('lobbyUI',false);show('endUI',false);show('matchUI',false);use3D=true;resetStage();layoutStage(H.roster);show('intro');
   const ffa=H.cfg.mode==='ffa';const mapName=(H.cfg.maps.find(m=>m.id===H.cfg.map)||{}).name||'';
   // poses: front row strikes a stance, back row kneels/points
   let i=0;for(const [nn,e] of STAGE){const p=H.roster.find(x=>x.n===nn);const slot=i++;e.w.play('idle');const P=['ready','point','kneel'];e.w.pose&&e.w.pose(P[(slot+(p&&p.team==='B'?1:0))%3]);}
@@ -376,7 +387,7 @@ let use3D=true;const map=$('map');const mg=map.getContext('2d');let MS=1,MOX=0,M
 function sizeMap(){const w=map.parentElement.clientWidth,h=map.parentElement.clientHeight;if(!w||!h)return;const dpr=Math.min(devicePixelRatio,1.5);map.width=w*dpr;map.height=h*dpr;
   MS=Math.min(map.width/(2*A.W+4),map.height/(2*A.D+4));MOX=map.width/2;MOZ=map.height/2;}
 const mx=x=>MOX+x*MS,mz=z=>MOZ+z*MS;
-function showMatch(){document.body.classList.add('match');show('bigCount');$('bigCount').textContent='FIGHT!';setTimeout(()=>{if(H.phase==='match')show('bigCount',false);},900);use3D=false;show('intro',false);show('lobbyUI',false);show('endUI',false);show('matchUI');H.score={A:0,B:0};for(const p of H.players.values()){p.k=0;p.d=0;p.hp=100;}$('feedH').innerHTML='';
+function showMatch(){amb(false);document.body.classList.add('match');show('bigCount');$('bigCount').textContent='FIGHT!';setTimeout(()=>{if(H.phase==='match')show('bigCount',false);},900);use3D=false;show('intro',false);show('lobbyUI',false);show('endUI',false);show('matchUI');H.score={A:0,B:0};for(const p of H.players.values()){p.k=0;p.d=0;p.hp=100;}$('feedH').innerHTML='';
   const ffa=H.cfg.mode==='ffa';$('hA').textContent=ffa?'LEADERBOARD':TEAM.A.short;$('hB').textContent=ffa?'':TEAM.B.short;$('hA').style.color=ffa?'#ffcf6b':TEAM.A.color;
   requestAnimationFrame(()=>{sizeMap();paintSides();});}
 function paintSides(){const ffa=H.cfg.mode==='ffa';
@@ -430,7 +441,7 @@ function fbLine(s){const f=[];
   if(s.caps)f.push(s.caps+' grimoire capture'+(s.caps>1?'s':'')+'.');if(s.hill>=20)f.push(s.hill+' s holding the hill.');
   if(s.hs>=3)f.push(s.hs+' headshots: precise aim.');if(s.streak>=4)f.push('Streak of '+s.streak+' eliminations.');if(s.dmg>=600)f.push('Huge damage: '+s.dmg+'.');
   return f.length?f.join(' '):'Keep practising movement and cover.';}
-function onEnd(r){document.body.classList.remove('match');document.body.classList.add('end');H.phase='end';H.result=r;use3D=true;show('matchUI',false);show('lobbyUI',false);show('bigCount',false);show('intro',false);
+function onEnd(r){amb(false);document.body.classList.remove('match');document.body.classList.add('end');H.phase='end';H.result=r;use3D=true;show('matchUI',false);show('lobbyUI',false);show('bigCount',false);show('intro',false);
   const ffa=r.mode==='ffa';const winner=ffa?r.stats.find(s=>s.n===r.winner):null;
   const winCol=r.win==='draw'?'#ece8e1':ffa?'#ffcf6b':TEAM[r.win].color;
   $('endTitle').innerHTML=(r.win==='draw'?'DRAW':ffa?esc(winner?winner.name.toUpperCase():'')+' WINS':TEAM[r.win].name+' WINS')+`<small>${ffa?(winner?winner.k+' KILLS':''):TEAM.A.short+' '+r.score.A+' — '+r.score.B+' '+TEAM.B.short}</small>`;$('endTitle').style.color=winCol;

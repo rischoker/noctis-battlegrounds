@@ -227,8 +227,28 @@ function toneAt(x,z,f,d,type='triangle',v=.05,slide=1){const a=ac();if(!a||!S.po
   let ang=Math.atan2(dx,dz)-S.yaw;ang=Math.atan2(Math.sin(ang),Math.cos(ang));const t=a.currentTime,o=a.createOscillator(),g=a.createGain(),p=a.createStereoPanner?a.createStereoPanner():null;
   o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+d);g.gain.setValueAtTime(v*k*k,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
   if(p){p.pan.value=clamp(-Math.sin(ang),-1,1)*.8;o.connect(g).connect(p).connect(a.destination);}else o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02);}
-const SFX={cast(){tone(880,.14,'triangle',.05,2.2);},castAt(x,z){toneAt(x,z,760,.16,'triangle',.06,2.0);toneAt(x,z,240,.12,'sine',.05,.5);},hit(){tone(1400,.06,'square',.04);tone(1800,.05,'square',.03,1,.04);},hurt(){tone(180,.2,'sawtooth',.06,.5);},
-  kill(){[660,990,1320].forEach((f,i)=>tone(f,.15,'triangle',.06,1,i*.06));},die(){[400,300,200].forEach((f,i)=>tone(f,.25,'sawtooth',.05,.7,i*.12));},blink(){tone(300,.2,'sine',.06,4);},head(){tone(1900,.09,'square',.05);tone(2600,.12,'triangle',.05,1,.05);},tick(){tone(1000,.08,'square',.04);}};
+/* recorded effects (ElevenLabs) in sfx/fx/; the synth tones stay as a fallback until they load */
+const SP=['nature','fire','arcane','ice','lightning','star'];
+const SNDN={cast_nature:4,cast_fire:4,cast_arcane:4,cast_ice:4,cast_lightning:4,cast_star:4,impact:1,headshot:1,hurt:1,die:1,kill:1,blink:1,jump:1,land:1,step:4,respawn:1,tick:1};
+const SND={};
+function loadSnd(){const a=ac();if(!a||SND._l)return;SND._l=1;
+  for(const [k,n] of Object.entries(SNDN))for(let i=1;i<=n;i++)fetch('sfx/fx/'+k+(n>1?'_'+i:'')+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(b=>a.decodeAudioData(b)).then(buf=>(SND[k]=SND[k]||[]).push(buf)).catch(()=>{});}
+// play one take (a random one when there are several); at=[x,z] places it in the world (distance + left/right)
+function snd(k,v=.6,at){const a=ac(),L=SND[k];if(!a||!L||!L.length)return false;const s=a.createBufferSource(),g=a.createGain();s.buffer=L[Math.random()*L.length|0];s.playbackRate.value=.95+Math.random()*.1;s.connect(g);let out=g;
+  if(at&&S.pos){const dx=at[0]-S.pos.x,dz=at[1]-S.pos.z,k2=clamp(1-Math.hypot(dx,dz)/48,.06,1);v*=k2*k2;
+    if(a.createStereoPanner){let ang=Math.atan2(dx,dz)-S.yaw;ang=Math.atan2(Math.sin(ang),Math.cos(ang));const p=a.createStereoPanner();p.pan.value=clamp(-Math.sin(ang),-1,1)*.8;g.connect(p);out=p;}}
+  g.gain.value=v;out.connect(a.destination);s.start();return true;}
+const SFX={cast(){snd('cast_'+SP[S.skin],.5)||tone(880,.14,'triangle',.05,2.2);},
+  castAt(x,z,s){snd('cast_'+(SP[s]||'arcane'),.6,[x,z])||(toneAt(x,z,760,.16,'triangle',.06,2.0),toneAt(x,z,240,.12,'sine',.05,.5));},
+  impactAt(x,z){snd('impact',.35,[x,z]);},
+  hit(){tone(1400,.06,'square',.04);tone(1800,.05,'square',.03,1,.04);},
+  head(){if(!snd('headshot',.7)){tone(1900,.09,'square',.05);tone(2600,.12,'triangle',.05,1,.05);}},
+  hurt(){snd('hurt',.65)||tone(180,.2,'sawtooth',.06,.5);},
+  kill(){snd('kill',.7)||[660,990,1320].forEach((f,i)=>tone(f,.15,'triangle',.06,1,i*.06));},
+  die(){snd('die',.7)||[400,300,200].forEach((f,i)=>tone(f,.25,'sawtooth',.05,.7,i*.12));},
+  blink(){snd('blink',.6)||tone(300,.2,'sine',.06,4);},
+  jump(){snd('jump',.4)||tone(300,.2,'sine',.06,4);},land(){snd('land',.4);},step(){snd('step',.2);},respawn(){snd('respawn',.5);},
+  tick(){snd('tick',.6)||tone(1000,.08,'square',.04);}};
 
 /* ---------- announcer (multi-kills) ---------- */
 // Noctis calls the streaks (his voice, robotic + reverb). Older clips stay as a fallback.
@@ -357,7 +377,7 @@ function traceLocal(o,d,maxT,skipN){let t=A.ray3(o.x,o.y,o.z,d.x,d.y,d.z,maxT),e
   for(const e of ENT.values()){if(e.n===skipN||!e.alive||!e.g.visible)continue;const h=A.hitWizard(o.x,o.y,o.z,d.x,d.y,d.z,t,e.x,e.y||0,e.z,!!e.crouch,e.chibi);if(h&&h.t<t){t=h.t;ent=e;head=h.head;}}
   return {t,ent,head};}
 function onShot(d){const col=SPELLCOL[d.s]||'#fff';const e=ENT.get(d.o);
-  if(d.o!==S.n){const from=e&&e.g.visible?e.w.handWorld():V(d.x0,d.y0,d.z0);beam(from,V(d.x1,d.y1,d.z1),col,d.s,!!d.hd);if(e)e.w.play('swing');if(S.phase==='match')SFX.castAt(d.x0,d.z0);}
+  if(d.o!==S.n){const from=e&&e.g.visible?e.w.handWorld():V(d.x0,d.y0,d.z0);beam(from,V(d.x1,d.y1,d.z1),col,d.s,!!d.hd);if(e)e.w.play('swing');if(S.phase==='match')SFX.castAt(d.x0,d.z0,d.s);}
   if(d.h){const t=ENT.get(d.h);if(t){t.hp=d.hp;t.w.play('hit');}
     if(d.o===S.n&&d.h!==S.n){if(d.hd){SFX.head();}else SFX.hit();const hm=$('hitm');hm.classList.toggle('head',!!d.hd);hm.style.opacity=1;setTimeout(()=>hm.style.opacity=0,d.hd?220:120);}
     if(d.h===S.n){S.hp=d.hp;hpUI();SFX.hurt();$('vign').style.opacity=1;setTimeout(()=>$('vign').style.opacity=0,220);}}}
@@ -370,7 +390,7 @@ show('join');S.phase='join';
 // a reload in the middle of a session (refresh, new version) rejoins automatically, straight into the running match
 const AUTO=null;let rejoinTries=0;
 function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name=$('name').value.trim();if(!code||!name){if(!auto)$('err').textContent='Write the code and your name.';return;}
-  ac();loadAnnouncer();const pid=null;
+  ac();loadAnnouncer();loadSnd();const pid=null;
   socket.emit('join',{code,name,pid,look:S.look},res=>{if(!res||!res.ok){
       // the server may have restarted with a new version: wait for the big screen to open the room again
       if(auto&&S.code&&rejoinTries++<30){$('err').textContent='Reconnecting to the arena…';if(S.phase!=='join'){enterJoinScreen();}setTimeout(()=>doJoin(true),2500);return;}
@@ -431,7 +451,7 @@ function objHUD(d){const m=d.m||{},el=$('objbar');let h='';
 socket.on('end',showEnd);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-function onSpawn(d){S.bloom=0;S.kick=0;S.pos.x=d.x;S.pos.z=d.z;S.pos.y=S.y=d.y||0;S.pos.vy=0;S.pos.onGround=true;S.yaw=S.yawT=d.ry;S.pitch=S.pitchT=.12;S.hp=d.hp;S.alive=true;hpUI();show('dead',false);{const me=ENT.get(S.n);if(me){me.w.play('revive');me.anim='idle';}}if(S.phase==='match')show('ctrl');}
+function onSpawn(d){if(S.phase==='match'&&S.alive===false&&S.killer!=null)SFX.respawn();S.bloom=0;S.kick=0;S.pos.x=d.x;S.pos.z=d.z;S.pos.y=S.y=d.y||0;S.pos.vy=0;S.pos.onGround=true;S.yaw=S.yawT=d.ry;S.pitch=S.pitchT=.12;S.hp=d.hp;S.alive=true;hpUI();show('dead',false);{const me=ENT.get(S.n);if(me){me.w.play('revive');me.anim='idle';}}if(S.phase==='match')show('ctrl');}
 function hpUI(){$('hpnum').textContent=Math.max(0,Math.round(S.hp));$('hpbar').firstElementChild.style.width=clamp(S.hp,0,100)+'%';$('hpbar').firstElementChild.style.background=S.hp<35?'#ff4655':'#ece8e1';}
 function banner(t,sub,col){const b=$('banner');b.innerHTML=t+(sub||'');b.style.color=col||'#fff';b.style.opacity=1;clearTimeout(b._t);b._t=setTimeout(()=>b.style.opacity=0,1300);}
 function countdown(n){let k=n;const step=()=>{$('center').innerHTML=k>3?'<span style="font-size:46px;letter-spacing:.08em;text-align:center">'+(MODE_NAMES[S.mode]||'')+'<br><small style="font-size:22px;color:#9aa6b2">'+(((S.cfg&&S.cfg.maps||[]).find(m=>m.id===S.cfg.map)||{}).name||'').toUpperCase()+'</small></span>':k>0?k:'FIGHT!';if(k<=3)SFX.tick();if(k-->0)setTimeout(step,1000);else setTimeout(()=>$('center').textContent='',800);};step();}
@@ -523,9 +543,9 @@ function tryCast(){if(!S.alive||S.phase!=='match'||!S.live)return;const t=perfor
   socket.emit('shoot',{x:+P.x.toFixed(2),y:+P.y.toFixed(2),z:+P.z.toFixed(2),lag:Math.round(120+(S.rtt||60))});
   // show my spell at once (the server confirms the hit)
   const r=traceLocal(_o,_d,(S.rules&&S.rules.bolt.range)||70,S.n);_p.copy(_o).addScaledVector(_d,r.t);
-  const me=ENT.get(S.n);const from=me&&me.g.visible?me.w.handWorld():_o.clone();beam(from,_p.clone(),SPELLCOL[S.skin],S.skin,!!(r.ent&&r.head&&foe(r.ent)));
+  const me=ENT.get(S.n);const from=me&&me.g.visible?me.w.handWorld():_o.clone();beam(from,_p.clone(),SPELLCOL[S.skin],S.skin,!!(r.ent&&r.head&&foe(r.ent)));if(!r.ent&&r.t<((S.rules&&S.rules.bolt.range)||70)-1)SFX.impactAt(_p.x,_p.z);
   SFX.cast();if(me)me.w.play('swing');S.castFace=.6;S.faceYaw=Math.atan2(_d.x,_d.z);}
-function doJump(){if(!S.alive||S.phase!=='match'||!S.live||!S.pos.onGround)return;S.pos.vy=7.4;S.pos.onGround=false;SFX.blink();}
+function doJump(){if(!S.alive||S.phase!=='match'||!S.live||!S.pos.onGround)return;S.pos.vy=7.4;S.pos.onGround=false;SFX.jump();}
 
 // camera vs walls: pull the camera in front of anything between the head and the camera
 function camRayT(x0,z0,x1,z1,h){const hy=S.y+1.6,dx=x1-x0,dy=h-hy,dz=z1-z0,L=Math.hypot(dx,dy,dz)||1;return Math.max(0,(A.ray3(x0,hy,z0,dx/L,dy/L,dz/L,L)-.35)/L);}
@@ -548,6 +568,9 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
     if(S.moving){const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw);const sp=(S.rules?S.rules.speed:6.2)*(S.crouch?(S.rules&&S.rules.crouchSpeed||.5):1)*A.slowAt(S.pos)*dt;const vx=fx*mz-fz*mx,vz=fz*mz+fx*mx;S.moveYaw=Math.atan2(vx,vz);S.mvx=vx*sp;S.mvz=vz*sp;}else{S.mvx=S.mvz=0;}
     if(IN.fire)tryCast();if(IN.keys.ArrowLeft||IN.keys.KeyQ)S.yawT=(S.yawT??S.yaw)+2.4*dt;if(IN.keys.ArrowRight||IN.keys.KeyE)S.yawT=(S.yawT??S.yaw)-2.4*dt;
     A.step(S.pos,S.mvx||0,S.mvz||0,dt);S.y=S.pos.y;
+    // landing + footsteps (not while crouch-walking: sneaking is silent)
+    {const g=S.pos.onGround;if(g&&!S.wasGround&&S.airT>.3)SFX.land();S.airT=g?0:(S.airT||0)+dt;S.wasGround=g;
+     if(g&&S.moving&&!S.crouch){S.stepD=(S.stepD||0)+Math.hypot(S.mvx||0,S.mvz||0);if(S.stepD>1.75){S.stepD=0;SFX.step();}}}
     if(now-S.lastSend>1/15){S.lastSend=now;socket.emit('in',{x:+S.pos.x.toFixed(2),z:+S.pos.z.toFixed(2),y:+S.y.toFixed(2),ry:+S.yaw.toFixed(2),m:S.moving?1:0,a:S.pos.onGround?0:1,c:S.crouch?1:0});}}
   // cooldown UI
   // entities
