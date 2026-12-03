@@ -214,12 +214,13 @@ const ped=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.25,.3,6),new THREE.Mes
 const pedRing=new THREE.Mesh(new THREE.TorusGeometry(1.15,.03,6,48),new THREE.MeshBasicMaterial({color:0x2ee6d6}));pedRing.rotation.x=Math.PI/2;lobbyScene.add(pedRing);
 const lobbyCam=new THREE.PerspectiveCamera(40,1,.1,50);
 let lobbyWiz=null;
-function setLobbyWizard(skin,team){if(lobbyWiz)lobbyScene.remove(lobbyWiz.root);lobbyWiz=makeAvatar(skin,S.look);document.body.classList.toggle('wiz',!(S.look&&S.look.c>0));lobbyWiz.root.scale.setScalar(1.4);lobbyScene.add(lobbyWiz.root);
+function setLobbyWizard(skin,team){if(lobbyWiz)lobbyScene.remove(lobbyWiz.root);lobbyWiz=makeAvatar(skin,S.look);lobbyWiz.root.scale.setScalar(1.4);lobbyScene.add(lobbyWiz.root);
   const col=TEAM[team].color;rim.color.set(col);pedRing.material.color.set(col);document.documentElement.style.setProperty('--team',col);}
 
 /* ---------- players ---------- */
-const S={n:0,pid:null,code:null,phase:'join',team:'A',skin:0,name:'',rules:null,roster:[],me:null,mode:'tdm',obj:null,look:(()=>{try{const l=JSON.parse(localStorage.getItem('nbg_look')||'null');if(l&&l.c!=null)return l;}catch(e){}return {c:1,h:0,hc:0};})(),
+const S={n:0,pid:null,code:null,phase:'join',team:'A',skin:0,name:'',rules:null,roster:[],me:null,mode:'tdm',obj:null,look:(()=>{try{const l=JSON.parse(localStorage.getItem('nbg_look')||'null');if(l&&l.v===2)return l;}catch(e){}return {c:0,h:0,hc:0};})(),
   pos:{x:0,z:0,y:0,vy:0,onGround:true},y:0,vy:0,yaw:0,pitch:.18,hp:100,alive:false,lastSend:0,cdBolt:0,cdBlink:0,killer:null,deadUntil:0,moving:false};
+const lookKey=l=>l?[l.c,l.h,l.hc].join():'';
 const ENT=new Map(); // n -> entity
 const foe=e=>!!e&&e.n!==S.n&&(S.mode==='ffa'||e.team!==S.team);const allyKey=()=>S.mode==='ffa'?'ffa':S.team;
 const colOfEnt=(team,skin)=>S.mode==='ffa'?SPELLCOL[skin]||'#fff':TEAM[team].color;
@@ -241,13 +242,13 @@ function ensureEnt(info){let e=ENT.get(info.n);
   const hb=new THREE.Group();hb.visible=false;const cylM=(c)=>new THREE.MeshBasicMaterial({color:c,wireframe:true,transparent:true,opacity:.55,depthTest:false});
   const body=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0x2ee6d6)),head=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0xffcf6b));body.renderOrder=head.renderOrder=20;hb.add(body,head);g.add(hb);
   g.visible=false;scene.add(g);
-  e={allyOf:allyKey(),lk,chibi:!!(info.look&&info.look.c>0),n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
+  e={allyOf:allyKey(),lk,chibi:true,n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
 function applyCfg(cfg){if(!cfg)return;const changed=cfg.mode!==S.mode;S.mode=cfg.mode;S.cfg=cfg;setMap(cfg.map);if(ARN)ARN.obj.setMode(S.mode);
   if(changed)for(const [n,e] of ENT){scene.remove(e.g);ENT.delete(n);}
   document.documentElement.style.setProperty('--ca',S.mode==='ffa'?'#ece8e1':TEAM.A.color);document.documentElement.style.setProperty('--cb',S.mode==='ffa'?'#ffcf6b':TEAM.B.color);
   const mp=(cfg.maps||[]).find(m=>m.id===cfg.map);$('modeTag').textContent=(MODE_NAMES[S.mode]||'')+(mp?' · '+mp.name.toUpperCase():'');updateLobbyUI();}
 function syncRoster(list){S.roster=list;{const m=list.find(p=>p.n===S.n);if(m&&m.team!==S.team&&S.phase!=='lobby'&&S.phase!=='join'){S.team=m.team;}}const ids=new Set(list.map(p=>p.n));for(const [n,e] of ENT)if(!ids.has(n)){scene.remove(e.g);ENT.delete(n);}for(const p of list)ensureEnt(p);
-  const me=list.find(p=>p.n===S.n);if(me){S.me=me;if(me.team!==S.team||me.skin!==S.skin||JSON.stringify(me.look||{})!==JSON.stringify(S.look)){S.team=me.team;S.skin=me.skin;if(me.look)S.look=me.look;setLobbyWizard(S.skin,S.team);}updateLobbyUI();}}
+  const me=list.find(p=>p.n===S.n);if(me){S.me=me;if(me.team!==S.team||me.skin!==S.skin||lookKey(me.look)!==lookKey(S.look)){S.team=me.team;S.skin=me.skin;if(me.look)S.look=Object.assign({},me.look,{v:2});setLobbyWizard(S.skin,S.team);}updateLobbyUI();}}
 const nameOf=n=>(S.roster.find(p=>p.n===n)||{}).name||'?';const teamOf=n=>(S.roster.find(p=>p.n===n)||{}).team||'A';
 const colOf=n=>{const p=S.roster.find(q=>q.n===n)||{};return colOfEnt(p.team||'A',p.skin||0);};
 
@@ -381,7 +382,7 @@ function updateLobbyUI(){$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · 
   const L=S.look;$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));}
 // character, hair style and hair colour (kept on the phone for next time)
 $('hairCols').innerHTML=HAIR_COLORS.map(([n,c])=>`<i title="${n}" style="background:#${c.toString(16).padStart(6,'0')}"></i>`).join('');
-function setLook(ch){Object.assign(S.look,ch);try{localStorage.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}socket.emit('look',S.look);setLobbyWizard(S.skin,S.team);updateLobbyUI();}
+function setLook(ch){Object.assign(S.look,ch,{v:2});try{localStorage.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}socket.emit('look',S.look);setLobbyWizard(S.skin,S.team);updateLobbyUI();}
 document.querySelectorAll('[data-lk]').forEach(b=>b.onclick=()=>{const k=b.dataset.lk[0],d=b.dataset.lk[1]==='+'?1:-1;const n=k==='c'?CHARS.length:HAIR_STYLES.length;setLook({[k]:(S.look[k]+d+n)%n});});
 [...$('hairCols').children].forEach((el,i)=>el.onclick=()=>setLook({hc:i}));
 $('prev').onclick=()=>socket.emit('robe',(S.skin+5)%6);$('next').onclick=()=>socket.emit('robe',(S.skin+1)%6);

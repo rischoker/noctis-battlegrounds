@@ -27,8 +27,8 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 
 ## Personajes
 
-En el lobby del celular cada estudiante elige **personaje** (Wizard, Mage o Monk), **peinado** (Short, Messy, Bob, Pigtails, Ponytail, Long), **color de pelo** (8) y **túnica** (6 colores = 6 hechizos). Los Mage y Monk son de José Saavedra: comparten cuerpo y cabeza, así que cualquier peinado sirve con cualquier traje; el color de la túnica tiñe el traje y el sombrero. Tienen caras con expresiones (enojado al lanzar, preocupado al recibir daño, ojos cerrados al caer, felices en la victoria) y el mismo rig y animaciones que los magos. Su hitbox tiene la misma altura y la misma proporción de cabeza que la de los magos, para que ningún personaje sea más difícil de acertar.
-Para regenerar sus archivos: `python3 tools/chibi_build.py <carpeta con Mage/ Monk/ Necromancer/>` (el Nigromante queda listo cuando lleguen sus texturas).
+En el lobby del celular cada estudiante elige **personaje** (Mage, Monk o Necromancer), **peinado** (Short, Messy, Bob, Pigtails, Ponytail, Long), **color de pelo** (8) y **túnica** (6 colores = 6 hechizos). Los tres son de José Saavedra: comparten cuerpo y cabeza, así que cualquier peinado sirve con cualquier traje; el color de la túnica tiñe el traje y el sombrero. Tienen caras con expresiones (enojado al lanzar, preocupado al recibir daño, ojos cerrados al caer, felices en la victoria) y el mismo rig y animaciones que los magos. Su hitbox tiene la misma altura y la misma proporción de cabeza que la de los magos, para que ningún personaje sea más difícil de acertar.
+Para regenerar sus archivos: `python3 tools/chibi_build.py <carpeta con Mage/ Monk/ Necromancer/>`.
 
 ## Voz de Noctis (ElevenLabs · Cassius)
 
@@ -69,4 +69,4 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 ## Autoría y créditos
 
 © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Idea, diseño y código: todos los derechos reservados.
-Personajes chibi Mage y Monk ("Cute RPG Character"): **José Saavedra**, usados con su permiso · Three.js r169 (MIT) · Wizard ×3: BRUNO 365 (CC-BY-4.0) · Universal Animation Library: Quaternius (CC0) · Fuentes Bebas Neue y Barlow Condensed (SIL OFL) · QR: Kazuhiko Arase (MIT) · Noctis, bastones y demás recursos aportados por el docente (verificar licencias antes de publicar).
+Personajes chibi Mage, Monk y Necromancer ("Cute RPG Character"): **José Saavedra**, usados con su permiso · Three.js r169 (MIT) · Wizard ×3: BRUNO 365 (CC-BY-4.0) · Universal Animation Library: Quaternius (CC0) · Fuentes Bebas Neue y Barlow Condensed (SIL OFL) · QR: Kazuhiko Arase (MIT) · Noctis, bastones y demás recursos aportados por el docente (verificar licencias antes de publicar).
