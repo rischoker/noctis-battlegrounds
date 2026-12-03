@@ -9,7 +9,7 @@ const RULES = {
   speed: 6.2, crouchSpeed: 0.5, hp: 100,
   bolt: { dmg: 24, head: 55, range: 70, cd: 0.33, maxLag: 0.45 }, // instant-travel spell (like a bullet)
   blink: { dist: 5.5, cd: 5 },
-  protect: 1.6, multiGap: 10,
+  protect: 3.0, multiGap: 10,
   maxHumans: 8, maxTotal: 10,
   flagReturn: 15, roundPause: 4, introSec: 7,
 };
@@ -216,9 +216,12 @@ function shoot(r, p, ax, ay, az, lagSec) {
   }
   const ev = { o: p.n, s: p.skin, x0: r2(ox), y0: r2(oy), z0: r2(oz), x1: r2(ox + dx * tEnd), y1: r2(oy + dy * tEnd), z1: r2(oz + dz * tEnd), h: 0 };
   if (hit) {
-    let dmg = hit.protT > 0 ? 0 : head ? RULES.bolt.head : RULES.bolt.dmg;
-    dmg = Math.min(dmg, hit.hp); hit.hp -= dmg; p.hits++; p.dmg += dmg; if (head) p.hs++;
-    Object.assign(ev, { h: hit.n, hd: head ? 1 : 0, hp: hit.hp });
+    // just-respawned wizards are shielded: the spell bounces off (no damage, no hit counted)
+    if (hit.protT > 0) Object.assign(ev, { h: hit.n, pr: 1, hp: hit.hp });
+    else {
+      const dmg = Math.min(head ? RULES.bolt.head : RULES.bolt.dmg, hit.hp); hit.hp -= dmg; p.hits++; p.dmg += dmg; if (head) p.hs++;
+      Object.assign(ev, { h: hit.n, hd: head ? 1 : 0, hp: hit.hp });
+    }
     toRoom(r, 'shot', ev); if (r.rec) r.rec.s.push(Object.assign({ t }, ev));
     if (hit.hp <= 0) kill(r, p, hit, head);
   } else { toRoom(r, 'shot', ev); if (r.rec) r.rec.s.push(Object.assign({ t }, ev)); }
@@ -361,7 +364,7 @@ function botThink(r, b, dt) {
   // pick a target in clear line of fire: close ones, wounded ones and the one the team is already shooting
   let target = null, td = 1e9, best = 1e9;
   for (const q of r.players.values()) {
-    if (!q.alive || !isEnemy(r, b, q)) continue;
+    if (!q.alive || !isEnemy(r, b, q) || q.protT > 0) continue;
     const d = Math.hypot(q.x - b.x, q.z - b.z, (q.y || 0) - b.y);
     if (d > K.sight || !M.los(b.x, b.y + 1.35, b.z, q.x, (q.y || 0) + 1.0, q.z)) continue;
     let sc = d;

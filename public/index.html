@@ -43,6 +43,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .pc button.kick{color:#ff8a94}.pc button.kick.arm{background:#ff4655;color:#fff}
 .pc .rk{border-color:var(--rk,#fff);color:var(--rk,#fff)}
 .pc.off{opacity:.45}
+.pc.low{flex-direction:column-reverse}
 .medal{display:inline-block;vertical-align:middle}
 .team{background:var(--panel);border-top:4px solid;padding:6px 12px 8px;pointer-events:auto;display:flex;align-items:center;gap:10px}
 .team .lrn{font-size:13px;color:var(--dim);letter-spacing:.08em}
@@ -136,6 +137,13 @@ body.ffa .team h3{color:var(--ink)!important}body.ffa #tA,body.ffa #tB{border-co
 #wm{position:fixed;z-index:29;left:max(12px,env(safe-area-inset-left,0px));bottom:calc(5px + env(safe-area-inset-bottom,0px));font-size:11px;font-weight:700;color:#fff;opacity:.38;pointer-events:none;letter-spacing:.02em;text-shadow:0 1px 2px #000;font-family:'Barlow Condensed',sans-serif}
 body.match #arcadeBtn,body.match #wm{display:none}
 #arcadeBtn{top:auto;bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+/* volume button + panel */
+#volBtn{position:fixed;z-index:31;width:46px;height:46px;border-radius:50%;background:#0f1923d9;border:1px solid #ffffff2e;color:#ece8e1;font-size:22px;cursor:pointer;display:grid;place-items:center}
+#volPanel{position:fixed;z-index:31;background:#0f1923f2;border:1px solid #ffffff2e;padding:10px 16px 12px;min-width:250px}
+#volPanel h4{margin:0 0 6px;font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:.08em}
+#volPanel label{display:grid;grid-template-columns:70px 1fr 34px;align-items:center;gap:8px;font-size:15px;color:#9aa6b2;padding:4px 0}
+#volPanel input{width:100%;accent-color:#ff4655}#volPanel b{color:#ece8e1;text-align:right}
+#volBtn{right:20px;bottom:22px}#volPanel{right:20px;bottom:78px}
 </style>
 <script>
 // build check: if this page is newer than the files stored on the device, refresh them first (one quick reload)
@@ -167,6 +175,7 @@ window.__BOOT=(async()=>{try{
 <section id="start"><h1>NOCTIS<small>BATTLEGROUNDS</small></h1><div id="bar"><i></i></div><button class="btn hidden" id="openBtn">OPEN THE ARENA</button><div class="lbl" id="loadTxt">Loading…</div><div class="lbl" style="position:absolute;bottom:18px;letter-spacing:.2em;font-size:12px">Characters by José Saavedra · Props KayKit &amp; Kenney</div></section>
 
 <div id="chips"></div>
+<button id="volBtn" title="Volume">🔊</button><div id="volPanel" class="hidden"></div>
 <div id="lobbyUI" class="hidden">
   <div id="title"><b>NOCTIS</b><span>BATTLEGROUNDS</span></div>
   <div id="cfg"><div class="lbl">Mode</div><div class="chips" id="modes"></div><div class="lbl">Map</div><div class="chips" id="maps"></div><div id="modeInfo"></div></div>
@@ -212,16 +221,25 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 
 /* ---------- sounds ---------- */
 let AC=null;function ac(){if(!AC)try{AC=new AudioContext();}catch(e){}if(AC&&AC.state==='suspended')AC.resume();return AC;}
-function tone(f,d,type='sine',v=.05,slide=1,delay=0){const a=ac();if(!a)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(a.destination);o.start(t);o.stop(t+d+.02);}
+/* ---------- volume: three mixers (music, effects, voices), saved on this device ---------- */
+const VOL=(()=>{try{return Object.assign({music:.8,sfx:.9,voice:1},JSON.parse(localStorage.getItem('nbg_vol')||'{}'));}catch(e){return {music:.8,sfx:.9,voice:1};}})();
+const BUSES={};
+function bus(k){const a=ac();if(!BUSES[k]){BUSES[k]=a.createGain();BUSES[k].gain.value=VOL[k];BUSES[k].connect(a.destination);}return BUSES[k];}
+function setVol(k,v){VOL[k]=v;if(BUSES[k])BUSES[k].gain.value=v;try{localStorage.setItem('nbg_vol',JSON.stringify(VOL));}catch(e){}}
+function volPanel(kinds){const p=document.getElementById('volPanel');p.innerHTML='<h4>VOLUME</h4>'+kinds.map(([k,label])=>`<label>${label}<input type="range" min="0" max="100" value="${Math.round(VOL[k]*100)}" data-k="${k}"><b>${Math.round(VOL[k]*100)}</b></label>`).join('');
+  p.querySelectorAll('input').forEach(i=>i.oninput=()=>{setVol(i.dataset.k,i.value/100);i.nextElementSibling.textContent=i.value;if(i.dataset.k!=='music')volTest(i.dataset.k);});}
+function volTest(k){if(k==='sfx')SFX.kill();else if(k==='voice')fem('n3');}
+
+function tone(f,d,type='sine',v=.05,slide=1,delay=0){const a=ac();if(!a)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(bus('sfx'));o.start(t);o.stop(t+d+.02);}
 const SFX={join(){tone(660,.12,'triangle',.05);tone(990,.15,'triangle',.05,1,.08);},kill(){tone(220,.25,'sawtooth',.04,.5);},multi(){[523,784,1047].forEach((f,i)=>tone(f,.2,'triangle',.07,1,i*.08));},
   tick(){tone(900,.1,'square',.05);},go(){[523,659,784,1047].forEach((f,i)=>tone(f,.3,'triangle',.07,1,i*.06));},win(){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.5,'triangle',.06,1,i*.12));},
-  whoosh(){const a=ac();if(!a)return;const n=a.createBufferSource(),b=a.createBuffer(1,a.sampleRate*.5,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);n.buffer=b;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(400,a.currentTime);f.frequency.exponentialRampToValueAtTime(3000,a.currentTime+.4);const g=a.createGain();g.gain.value=.12;n.connect(f).connect(g).connect(a.destination);n.start();},
+  whoosh(){const a=ac();if(!a)return;const n=a.createBufferSource(),b=a.createBuffer(1,a.sampleRate*.5,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);n.buffer=b;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(400,a.currentTime);f.frequency.exponentialRampToValueAtTime(3000,a.currentTime+.4);const g=a.createGain();g.gain.value=.12;n.connect(f).connect(g).connect(bus('sfx'));n.start();},
   boom(){tone(80,.6,'sine',.18,.4);tone(160,.3,'sawtooth',.05,.3);}};
 /* recorded effects (ElevenLabs) in sfx/fx/: they replace the synth tones above once loaded */
 const FX={},FXN=['join','kill','tick','go','win','whoosh','alarm','capture','score','lobby'];
 function loadFx(){const a=ac();if(!a||FX._l)return;FX._l=1;
   for(const k of FXN)fetch('sfx/fx/'+k+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(b=>a.decodeAudioData(b)).then(buf=>{FX[k]=buf;if(k==='lobby'&&!MUS.lobby&&!musCur&&H.phase==='lobby')amb(true);}).catch(()=>{});}
-function fx(k,v=.7){const a=ac(),b=FX[k];if(!a||!b)return false;const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=v;s.connect(g).connect(a.destination);s.start();return true;}
+function fx(k,v=.7){const a=ac(),b=FX[k];if(!a||!b)return false;const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=v;s.connect(g).connect(bus('sfx'));s.start();return true;}
 for(const [k,v] of [['join',.6],['kill',.55],['tick',.7],['go',.9],['win',.8],['whoosh',.7]]){const syn=SFX[k];SFX[k]=()=>{fx(k,v)||syn();};}
 SFX.alarm=()=>{fx('alarm',.6)||SFX.multi();};SFX.capture=()=>{fx('capture',.7)||SFX.tick();};SFX.score=()=>{fx('score',.85)||SFX.win();};
 // music (projector only): an orchestral theme in the lobby, a war theme during the match; it ducks while Noctis talks
@@ -232,12 +250,12 @@ function music(k,fadeIn=2.5){const a=ac();if(!a||!started)return;if(musCur&&musC
   if(musCur){const {s,g}=musCur;musCur=null;const t=a.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+1.5);s.stop(t+1.6);}
   if(!k||!MUS[k]){amb(k==='lobby'&&!MUS.lobby);return;}
   amb(false);musWant=null;const s=a.createBufferSource(),g=a.createGain(),d=a.createGain();s.buffer=MUS[k];s.loop=true;const t=a.currentTime;
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(MUSV,t+fadeIn);s.connect(g).connect(d).connect(a.destination);s.start();musCur={k,s,g,d};}
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(MUSV,t+fadeIn);s.connect(g).connect(d).connect(bus('music'));s.start();musCur={k,s,g,d};}
 // female announcer (ElevenLabs "Alice"): time left, the final countdown, kills/score left, match point, time's up
 const FEM={},FEMK=['potm','min2','min1','s30','s10','n5','n4','n3','n2','n1','timeup','k5','k3','k1','matchpoint','finalround','matchover'];let femBusy=0;
 function loadFem(){const a=ac();if(!a||FEM._l)return;FEM._l=1;for(const k of FEMK)fetch('sfx/announcer/'+k+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).then(b=>a.decodeAudioData(b)).then(buf=>FEM[k]=buf).catch(()=>{});}
 // queued, so two calls never talk over each other; returns how long until she is done (s)
-function fem(k){const a=ac(),b=FEM[k];if(!a||!b)return 0;const t=Math.max(a.currentTime,femBusy);const s=a.createBufferSource(),g=a.createGain();g.gain.value=1.1;s.buffer=b;s.connect(g).connect(a.destination);s.start(t);femBusy=t+b.duration+.08;duck(femBusy-a.currentTime+.2);return femBusy-a.currentTime;}
+function fem(k){const a=ac(),b=FEM[k];if(!a||!b)return 0;const t=Math.max(a.currentTime,femBusy);const s=a.createBufferSource(),g=a.createGain();g.gain.value=1.1;s.buffer=b;s.connect(g).connect(bus('voice'));s.start(t);femBusy=t+b.duration+.08;duck(femBusy-a.currentTime+.2);return femBusy-a.currentTime;}
 function annReset(){H.ann={};}
 function annCheck(){if(H.phase!=='match'||!H.rules)return;H.ann=H.ann||{};const L=H.left,total=H.rules.matchSec||240,goal=H.rules.goal||0,mode=H.cfg.mode;
   for(const [t,k] of [[120,'min2'],[60,'min1'],[30,'s30'],[10,'s10'],[5,'n5'],[4,'n4'],[3,'n3'],[2,'n2'],[1,'n1']])
@@ -251,7 +269,7 @@ function annCheck(){if(H.phase!=='match'||!H.rules)return;H.ann=H.ann||{};const 
 function duck(sec){const a=ac();if(!a||!musCur)return;const d=musCur.d.gain,t=a.currentTime;d.cancelScheduledValues(t);d.setValueAtTime(d.value,t);d.linearRampToValueAtTime(.35,t+.25);d.setValueAtTime(.35,t+sec);d.linearRampToValueAtTime(1,t+sec+.8);}
 // lobby ambience (used only if the lobby music can't load): a soft loop that fades in while the lobby is up and out when the match begins
 let AMB=null;function amb(on){const a=ac();if(!a||!started)return;
-  if(on&&!AMB&&FX.lobby){const s=a.createBufferSource(),g=a.createGain();s.buffer=FX.lobby;s.loop=true;g.gain.setValueAtTime(0,a.currentTime);g.gain.linearRampToValueAtTime(.35,a.currentTime+2);s.connect(g).connect(a.destination);s.start();AMB={s,g};}
+  if(on&&!AMB&&FX.lobby){const s=a.createBufferSource(),g=a.createGain();s.buffer=FX.lobby;s.loop=true;g.gain.setValueAtTime(0,a.currentTime);g.gain.linearRampToValueAtTime(.35,a.currentTime+2);s.connect(g).connect(bus('music'));s.start();AMB={s,g};}
   else if(!on&&AMB){const {s,g}=AMB;AMB=null;g.gain.cancelScheduledValues(a.currentTime);g.gain.setValueAtTime(g.gain.value,a.currentTime);g.gain.linearRampToValueAtTime(0,a.currentTime+1.2);s.stop(a.currentTime+1.3);}}
 
 /* ---------- Noctis: his own voice (ElevenLabs "Cassius"), browser voice as a fallback ---------- */
@@ -272,11 +290,11 @@ let sayT=null,voiceSrc=null,voiceEnd=0;
 function say(key,{text,act,talk=true,speak=true}={}){const line=text||LINES[key]||'';$('sayT').textContent=line;$('say').classList.remove('off');
   const a=ac();const buf=key&&VO[key];let dur=Math.max(2.4,line.length*.07);
   if(speak){try{speechSynthesis.cancel();}catch(e){}if(voiceSrc){try{voiceSrc.stop();}catch(e){}voiceSrc=null;}
-    if(a&&buf){const s=a.createBufferSource(),g=a.createGain();g.gain.value=1;s.buffer=buf;s.connect(g).connect(a.destination);s.start();voiceSrc=s;dur=buf.duration+.4;}
+    if(a&&buf){const s=a.createBufferSource(),g=a.createGain();g.gain.value=1;s.buffer=buf;s.connect(g).connect(bus('voice'));s.start();voiceSrc=s;dur=buf.duration+.4;}
     else try{const u=new SpeechSynthesisUtterance(line);const v=ttsVoice();if(v)u.voice=v;u.rate=.92;u.pitch=.85;speechSynthesis.speak(u);}catch(e){}}
   if(speak)duck(dur);voiceEnd=performance.now()+dur*1000;clearTimeout(sayT);sayT=setTimeout(()=>$('say').classList.add('off'),dur*1000+600);
   if(cat){if(talk)cat.talk(Math.min(dur,6));if(act)cat.play(act);}return dur;}
-function callout(key){const a=ac();const buf=VO[key];if(!a||!buf)return false;duck(buf.duration+.2);const s=a.createBufferSource(),g=a.createGain();g.gain.value=1;s.buffer=buf;s.connect(g).connect(a.destination);s.start();return true;}
+function callout(key){const a=ac();const buf=VO[key];if(!a||!buf)return false;duck(buf.duration+.2);const s=a.createBufferSource(),g=a.createGain();g.gain.value=1;s.buffer=buf;s.connect(g).connect(bus('voice'));s.start();return true;}
 
 /* ---------- 3D: lobby stage, intro line-up, podium ---------- */
 const canvas=$('c');const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
@@ -293,6 +311,8 @@ const stageM=new THREE.MeshLambertMaterial({color:0x1d2834});
 const mid=new THREE.Mesh(new THREE.CylinderGeometry(1.9,2.1,.4,6),stageM);mid.position.y=-.2;scene.add(mid);
 const strips=[];for(const [s,col] of [[-1,0x2ee6d6],[1,0xff4655]]){const p=new THREE.Mesh(new THREE.BoxGeometry(6.2,.3,3.2),stageM);p.position.set(s*5.3,-.15,.3);scene.add(p);
   const strip=new THREE.Mesh(new THREE.BoxGeometry(6.2,.05,.08),new THREE.MeshBasicMaterial({color:col}));strip.position.set(s*5.3,.02,1.9);scene.add(strip);strips.push(strip);}
+const STEPS=[];for(const [s,col] of [[-1,0x2ee6d6],[1,0xff4655]]){const st=new THREE.Mesh(new THREE.BoxGeometry(6.6,1.7,1.5),stageM);st.position.set(s*5.8,.85,-1.8);scene.add(st);
+  const e=new THREE.Mesh(new THREE.BoxGeometry(6.6,.04,.06),new THREE.MeshBasicMaterial({color:col}));e.position.set(s*5.8,1.71,-1.05);scene.add(e);STEPS.push(st,e);}
 const midRing=new THREE.Mesh(new THREE.TorusGeometry(2,.04,6,6),new THREE.MeshBasicMaterial({color:0xb79cff}));midRing.rotation.x=Math.PI/2;midRing.position.y=.02;scene.add(midRing);
 // MVP spotlight: a soft light cone + golden ring
 const spot=new THREE.Group();scene.add(spot);spot.visible=false;
@@ -316,7 +336,8 @@ const STAGE=new Map(); // n -> {g,w,tag,team,skin,name,target}
 function nameTag(name,col,medal=0){const c=document.createElement('canvas');c.width=256;c.height=56;const g=c.getContext('2d');g.font='700 32px "Barlow Condensed",sans-serif';g.textAlign='center';
   g.fillStyle='#0f1923cc';const w=Math.min(250,g.measureText(name.toUpperCase()).width+28);g.fillRect(128-w/2,6,w,42);g.fillStyle=col;g.fillRect(128-w/2,44,w,4);g.fillStyle='#ece8e1';g.fillText(name.toUpperCase(),128,38);if(medal)drawMedal(g,128-w/2+2,27,13,medal);
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));s.scale.set(1.9,.42,1);s.renderOrder=5;return s;}
-function slotPos(team,i){const s=team==='A'?-1:1;const col=i%3,row=Math.floor(i/3);return V(s*(3.1+col*2.1+row*1.0),0,row?-.9:.7);}
+// back row stands on a step so it is seen over the front row
+function slotPos(team,i){const s=team==='A'?-1:1;const col=i%3,row=Math.floor(i/3);return V(s*(3.1+col*2.1+row*1.0),row?1.7:0,row?-1.8:.7);}
 const tagCol=p=>H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color;
 function layoutStage(list){
   const ids=new Set(list.map(p=>p.n));for(const [n,e] of STAGE)if(!ids.has(n)){scene.remove(e.g);STAGE.delete(n);}
@@ -327,10 +348,11 @@ function layoutStage(list){
       e={g,w,tag,skin:p.skin,team:p.team,name:p.name,col,lk,medal:p.medal|0,target:V(),ry:0,ready:null};STAGE.set(p.n,e);
       // a new wizard drops in; a changed outfit is swapped in place (no falling)
       if(keep){g.position.copy(keep);g.rotation.y=p.team==='A'?.35:-.35;}else{g.position.copy(slotPos(p.team,idx[p.team]));g.position.y=4;w.play('cheer');}}
-    e.target.copy(slotPos(p.team,idx[p.team]++));e.ry=(p.team==='A'?.35:-.35);
+    e.row=Math.floor(idx[p.team]/3);e.target.copy(slotPos(p.team,idx[p.team]++));e.ry=(p.team==='A'?.35:-.35);
     if(H.phase==='lobby'&&!p.bot&&e.ready!==!!p.ready){e.ready=!!p.ready;e.w.pose&&e.w.pose(p.ready?'ready':null);if(p.ready)e.w.play('cheer');}e.g.visible=true;e.w.root.traverse(o=>{if(o.material)o.material.opacity=p.connected?1:.4;});}
 }
 
+$('volBtn').onclick=()=>{const p=$('volPanel');if(p.classList.toggle('hidden'))return;volPanel([['music','Music'],['sfx','Effects'],['voice','Voices']]);};
 /* ---------- floating player chips (lobby): name + medal, READY, bot rank, move ⇄, remove ✕ ---------- */
 const RANKS=['Novice','Apprentice','Adept','Archmage','Grand Master'],RANKC=['#9aa6b2','#7fdc8a','#5fb8ff','#c08bff','#ffcf6b'];
 const CHIP=new Map();
@@ -349,7 +371,9 @@ function buildChips(list){const box=$('chips');const ids=new Set(list.map(p=>p.n
 const _cv=V();
 function placeChips(){const on=H.phase==='lobby'&&!document.getElementById('lobbyUI').classList.contains('hidden');$('chips').style.display=on?'':'none';if(!on)return;
   for(const [n,el] of CHIP){const e=STAGE.get(n);if(!e){el.style.display='none';continue;}el.style.display='';
-    _cv.copy(e.g.position);_cv.y+=2.45;_cv.project(camera);el.style.transform=`translate(${(_cv.x*.5+.5)*innerWidth}px,${(-_cv.y*.5+.5)*innerHeight}px) translate(-50%,-100%)`;}}
+    // front row: the chip sits at the feet, so the back row (on the step) is seen over their heads
+    const front=!e.row;_cv.copy(e.g.position);_cv.y+=front?-.15:2.45;_cv.project(camera);el.classList.toggle('low',front);
+    el.style.transform=`translate(${(_cv.x*.5+.5)*innerWidth}px,${(-_cv.y*.5+.5)*innerHeight}px) translate(-50%,${front?'0':'-100%'})`;}}
 
 /* ---------- network ---------- */
 const socket=io({transports:['polling','websocket']});
@@ -407,7 +431,7 @@ socket.on('phase',d=>{if(d.rules)H.rules=d.rules;if(d.cfg)applyCfg(d.cfg);
   if(d.phase==='lobby'){toLobby();}
   if(d.phase==='countdown'){H.phase='countdown';playIntro(d.in||7);}
   if(d.phase==='match'){H.phase='match';showMatch();}});
-socket.on('s',d=>{H.left=d.l;H.obj=d.m||{};if(H.obj.sc)H.score=H.obj.sc;annCheck();const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.t=t;if(k!=null)s.k=k;}});
+socket.on('s',d=>{H.left=d.l;H.obj=d.m||{};if(H.obj.sc)H.score=H.obj.sc;annCheck();const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.prot=!!(f&8);s.t=t;if(k!=null)s.k=k;}});
 const SHOTS=new Map();const MARKS=[];
 socket.on('shot',d=>{SHOTS.set(Math.random(),{x0:d.x0,z0:d.z0,x1:d.x1,z1:d.z1,s:d.s,t:performance.now()});MARKS.push({x:d.x1,z:d.z1,t:performance.now(),hit:!!d.h,c:d.hd?'#ffcf6b':'#fff'});});
 const pcol=p=>p?(H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color):'#fff';
@@ -517,6 +541,7 @@ function drawMap(now){const g=mg;g.clearRect(0,0,map.width,map.height);
     g.fillStyle=col+'44';g.beginPath();g.moveTo(mx(x),mz(z));g.arc(mx(x),mz(z),3.2*MS,Math.PI/2-p.ry-.45,Math.PI/2-p.ry+.45);g.closePath();g.fill();
     g.fillStyle=col;g.strokeStyle='#0f1923';g.lineWidth=3;g.beginPath();g.arc(mx(x),mz(z),.75*MS,0,7);g.fill();g.stroke();
     g.fillStyle=SKC[p.skin];g.beginPath();g.arc(mx(x),mz(z),.32*MS,0,7);g.fill();
+    if(p.prot){g.strokeStyle='#2ee6d6';g.lineWidth=2;g.setLineDash([4,4]);g.beginPath();g.arc(mx(x),mz(z),1.25*MS,0,7);g.stroke();g.setLineDash([]);}   // spawn protection
     g.fillStyle='#ece8e1';g.fillText(p.name.toUpperCase(),mx(x),mz(z)-1.2*MS);}
   // timer + mode status
   const m=H.cfg.mode;let sub='FIRST TO '+((H.rules&&H.rules.goal)||25);
@@ -613,7 +638,7 @@ function rpUpdate(dt){const d=RP.d;RP.t+=dt;const t=Math.max(0,RP.t);
   RP.cam.position.copy(RP.cp);RP.cam.lookAt(RP.cl);RP.cam.aspect=innerWidth/innerHeight;RP.cam.updateProjectionMatrix();
   if(RP.arena)RP.arena.update(dt,performance.now()/1000,{},()=>null);
   if(RP.t>=d.len+.4){RP.active=false;show('potm',false);const f=RP.done;RP.done=null;f&&f();}}
-function playBuf(b,v){const a=ac();if(!a)return;const s=a.createBufferSource(),g=a.createGain();g.gain.value=v;s.buffer=b;s.connect(g).connect(a.destination);s.start();}
+function playBuf(b,v){const a=ac();if(!a)return;const s=a.createBufferSource(),g=a.createGain();g.gain.value=v;s.buffer=b;s.connect(g).connect(bus('sfx'));s.start();}
 
 /* ---------- loop ---------- */
 const clock=new THREE.Clock();const _cp=V(),_cl=V();
@@ -622,6 +647,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
   if(H.phase==='match'&&!use3D){drawMap(now);return;}
   cat.update(dt);midRing.rotation.z+=dt*.4;confUpdate(dt,now/1000);
   if(spot.visible){spot.userData.ring.rotation.z+=dt;spot.userData.ring.scale.setScalar(1+Math.sin(now/300)*.06);}
+  for(const m of STEPS)m.visible=H.phase==='lobby';
   for(const e of STAGE.values()){e.tag.visible=H.phase!=='lobby';e.g.position.lerp(e.target,Math.min(1,dt*5));let d=e.ry-e.g.rotation.y;e.g.rotation.y+=d*Math.min(1,dt*6);e.w.update(dt);}
   // camera director
   const wide=innerWidth/innerHeight;CAM.t+=dt;const base=wide>1.5?13.5:17;
