@@ -20,11 +20,11 @@ app.use(compression());
    phones re-download only what changed, and every page knows which build it belongs to (pages and server compare). */
 const fs = require('fs');
 const sha = b => crypto.createHash('sha1').update(b).digest('hex').slice(0, 10);
-const MANIFEST = {};
+const MANIFEST = {}, SIZE = {};
 (function walk(dir, rel) {
   for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, f.name), r = rel + '/' + f.name;
-    if (f.isDirectory()) walk(full, r); else if (r !== '/sw.js') MANIFEST[r] = sha(fs.readFileSync(full));
+    if (f.isDirectory()) walk(full, r); else if (r !== '/sw.js') { const b = fs.readFileSync(full); MANIFEST[r] = sha(b); SIZE[r] = b.length; }
   }
 })(PUB, '');
 const BUILD = sha(JSON.stringify(MANIFEST));
@@ -37,6 +37,13 @@ app.get(['/play', '/play.html'], page('play.html'));
 app.get(['/practice', '/practice.html'], page('practice.html'));
 app.get('/sw.js', (_q, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('application/javascript').send(SW_SRC); });
 app.get('/build', (_q, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build: BUILD }); });
+// what a phone installs before it can play (the projector-only music, announcer and Noctis story lines stay out)
+const PHONE_FILES = [/^\/(a_chibi|a_ual)\.js$/, /^\/assets\//, /^\/chibi\//, /^\/(lib|shared)\//, /^\/vendor\/(three\/|fonts\/|fonts\.css$)/,
+  /^\/sfx\/fx\/(cast_|step_|impact|headshot|hurt|die|kill|blink|jump|land|respawn|tick)/, /^\/sfx\/noctis\/(double|triple|ultra|rampage|spree|godlike|stolen|ours|firstblood)\.mp3$/,
+  /^\/(manifest\.webmanifest|icon-192\.png|icon-512\.png)$/];
+const INSTALL = (() => { const files = Object.keys(MANIFEST).filter(p => PHONE_FILES.some(re => re.test(p))).sort().map(p => [p, MANIFEST[p], SIZE[p]]);
+  return JSON.stringify({ build: BUILD, total: files.reduce((a, f) => a + f[2], 0), files }); })();
+app.get('/install.json', (_q, res) => { res.setHeader('Cache-Control', 'no-store'); res.type('json').send(INSTALL); });
 console.log('build', BUILD, Object.keys(MANIFEST).length, 'files');
 // everything else: long cache (the service worker keys it by content hash anyway)
 app.use(express.static(PUB, {

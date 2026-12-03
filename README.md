@@ -31,6 +31,10 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 En el lobby del celular cada estudiante elige **personaje** (Mage, Monk o Necromancer), **peinado** (Short, Messy, Bob, Pigtails, Ponytail, Long), **color de pelo** (8), **tono de piel** (6) y **túnica** (6 colores = 6 hechizos). Los tres son de José Saavedra: comparten cuerpo y cabeza, así que cualquier peinado sirve con cualquier traje; el color de la túnica tiñe el traje y el sombrero. Tienen caras con expresiones (enojado al lanzar, preocupado al recibir daño, ojos cerrados al caer, felices en la victoria) y el mismo rig y animaciones que los magos. Su hitbox tiene la misma altura y la misma proporción de cabeza que la de los magos, para que ningún personaje sea más difícil de acertar.
 Para regenerar sus archivos: `python3 tools/chibi_build.py <carpeta con Mage/ Monk/ Necromancer/>`.
 
+## Instalación en el teléfono
+
+La primera vez, el teléfono muestra la pantalla **INSTALL** (unos 3 MB: personajes, mapas, código y efectos; la música y la locutora no, son del proyector). Hay una barra de progreso y al terminar aparece **▶ PLAY**, que lleva a la pantalla de entrada. En Android, el botón también ofrece poner el ícono en la pantalla de inicio. Los archivos quedan guardados por su huella (`/install.json` lista lo que el teléfono necesita); cuando hay una versión nueva solo se descargan los archivos que cambiaron (pantalla **UPDATE**, arranca sola). Si el estudiante estaba en una partida, la actualización termina y vuelve a entrar sin tocar nada.
+
 ## Sonido
 
 - **Efectos** (`public/sfx/fx/`, ElevenLabs): cada hechizo con 4 tomas que se alternan, impactos, headshot, daño, muerte, kill, salto, aterrizaje, pasos (en silencio al ir agachado), respawn; en el proyector: jugador entra, cuenta regresiva, gong de inicio, victoria, alarma de grimorio robado, captura, colina. Si un archivo no carga suena el tono sintético de respaldo.

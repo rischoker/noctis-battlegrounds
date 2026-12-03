@@ -32,6 +32,16 @@ input:focus{border-color:var(--red)}
 .err{color:#ff8a95;min-height:20px;font-size:16px;text-align:center}
 .lbl{font-size:13px;letter-spacing:.25em;color:var(--dim);text-transform:uppercase}
 #loading{z-index:9;background:var(--bg)}
+/* installer: the game is downloaded to the phone (with a progress bar) before it can be launched */
+#setup{z-index:11;background:radial-gradient(ellipse at 50% 30%,#2a2140 0%,var(--bg) 70%);gap:12px}
+#setup img{width:min(120px,26vmin);height:auto;border-radius:22%;box-shadow:0 10px 40px #ff465540}
+#setup .meta{font-size:15px;color:var(--dim);text-align:center;max-width:min(420px,90vw);line-height:1.35}
+#setup .meta b{color:var(--ink)}
+#instBar{width:min(380px,80vw);height:12px;background:#ffffff14;border-radius:6px;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff20}
+#instBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),#ffb36b);border-radius:6px;transition:width .15s}
+#instNum{font-family:var(--head);font-size:30px;letter-spacing:.05em;min-height:34px}
+#setup .btn.play{background:linear-gradient(90deg,#1fc8a3,#3fe0c0);color:#06201b;font-size:34px;padding:14px 48px}
+@media (orientation:landscape) and (max-height:460px){#setup{gap:7px}#setup img{width:72px}#setup .brand{font-size:32px}}
 #bar{width:min(300px,70vw);height:4px;background:#ffffff18;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
 /* lobby */
 #lobby{justify-content:flex-end;background:linear-gradient(transparent 45%,rgba(15,25,35,.95) 80%);pointer-events:none}
@@ -139,6 +149,13 @@ window.__BOOT=(async()=>{try{
 </script>
 <canvas id="c"></canvas>
 
+<section id="setup" class="screen hidden">
+  <img src="icon-192.png" alt=""><h1 class="brand">NOCTIS<small>BATTLEGROUNDS</small></h1>
+  <div class="meta" id="instMeta"></div>
+  <div id="instBar" class="hidden"><i></i></div><div id="instNum" class="hidden"></div>
+  <button class="btn" id="instGo">INSTALL</button><button class="btn play hidden" id="instPlay">▶ PLAY</button>
+  <div class="err" id="instErr"></div>
+</section>
 <section id="loading" class="screen"><h1 class="brand">NOCTIS<small>BATTLEGROUNDS</small></h1><div id="bar"><i></i></div><div class="lbl" id="loadTxt">Loading magic…</div></section>
 
 <section id="join" class="screen hidden">
@@ -201,6 +218,48 @@ function installHint(){const el=$('install');const standalone=matchMedia('(displ
   if(installEvt){el.innerHTML='Install the game for faster loading and full screen.<br><button id="instBtn">INSTALL</button>';$('instBtn').onclick=async()=>{installEvt.prompt();installEvt=null;installHint();};}
   else if(/iPhone|iPad/.test(navigator.userAgent))el.textContent='Tip: tap Share → “Add to Home Screen” to play full screen and load faster.';}
 
+/* ---------- installer: the game lives on the phone; download it once (and only the changed files after an update) ---------- */
+async function ensureInstalled(){
+  if(window.__BUILD.indexOf('__')===0||!('caches' in window))return;            // practice page / very old browser: just play
+  let man;try{man=await (await fetch('/install.json',{cache:'no-store'})).json();}catch(e){return;}   // offline: play from what is installed
+  const c=await caches.open('nbg-files');const key=f=>f[0]+'?h='+f[1];
+  const have=await Promise.all(man.files.map(f=>c.match(key(f)).then(r=>!!r).catch(()=>false)));
+  const need=man.files.filter((f,i)=>!have[i]);
+  const done=()=>{try{localStorage.setItem('nbg_installed',man.build);}catch(e){}};
+  if(!need.length){done();return;}
+  // first install: never installed here (a few files may already be cached from the page itself: fonts, icon)
+  const first=!localStorage.getItem('nbg_installed')||need.length>man.files.length/2,live=!!sessionStorage.getItem('nbg_live');
+  const total=need.reduce((a,f)=>a+f[2],0),MB=b=>(b/1048576).toFixed(1)+' MB';
+  $('loading').classList.add('hidden');$('setup').classList.remove('hidden');window.hubMsg&&hubMsg({type:'arcade:ready'});
+  $('instMeta').innerHTML=first?'Install the game on this device to play.<br><b>'+MB(total)+'</b> · '+need.length+' files · only once':'A new version is ready.<br><b>'+MB(total)+'</b> to update';
+  $('instGo').textContent=first?'INSTALL':'UPDATE';
+  await new Promise(res=>{
+    const run=async()=>{
+      $('instGo').classList.add('hidden');$('instErr').textContent='';$('instBar').classList.remove('hidden');$('instNum').classList.remove('hidden');
+      if(installEvt){try{installEvt.prompt();}catch(e){}installEvt=null;}            // Android: also offer the home-screen icon
+      try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+      let got=0,files=0;const show=()=>{const k=total?got/total:1;$('instBar').firstElementChild.style.width=(k*100).toFixed(1)+'%';$('instNum').textContent=Math.floor(k*100)+'%';$('instMeta').innerHTML=(first?'Installing… ':'Updating… ')+'<b>'+MB(got)+' / '+MB(total)+'</b> · '+files+'/'+need.length+' files';};
+      const q=need.slice();let failed=null;
+      const worker=async()=>{while(q.length&&!failed){const f=q.shift();let part=0;
+        try{const r=await fetch(f[0]+'?h='+f[1],{cache:'no-store'});if(!r.ok)throw new Error(r.status);
+          const rd=r.body.getReader(),chunks=[];for(;;){const {done:d,value}=await rd.read();if(d)break;chunks.push(value);part+=value.length;got+=value.length;show();}
+          await c.put(key(f),new Response(new Blob(chunks),{headers:{'Content-Type':r.headers.get('Content-Type')||'application/octet-stream'}}));
+          got+=f[2]-part;files++;show();
+        }catch(e){got-=part;failed=e;}}};
+      show();await Promise.all([worker(),worker(),worker(),worker()]);
+      if(failed){$('instErr').textContent='Download interrupted — check the connection and try again.';$('instGo').textContent='RETRY';$('instGo').classList.remove('hidden');
+        const left=await Promise.all(need.map(f=>c.match(key(f)).then(r=>!r)));need.splice(0,need.length,...need.filter((f,i)=>left[i]));return;}
+      done();$('instBar').firstElementChild.style.width='100%';$('instNum').textContent='READY';
+      $('instMeta').innerHTML=first?'Installed. <b>Noctis is waiting.</b>':'Updated to the latest version.';
+      if(live){res();return;}                                                       // rejoining a running match: no extra tap
+      $('instPlay').classList.remove('hidden');$('instPlay').onclick=()=>{try{ac();}catch(e){}res();};
+    };
+    $('instGo').onclick=run;
+    if(!first||live)run();                                                          // updates download by themselves
+  });
+  $('setup').classList.add('hidden');$('loading').classList.remove('hidden');
+}
+
 /* ---------- renderer ---------- */
 const canvas=$('c');
 const FINE=matchMedia('(pointer:fine)').matches;
@@ -256,6 +315,7 @@ const MULTI_TXT=m=>m>=5?'RAMPAGE':m===4?'ULTRA KILL':m===3?'TRIPLE KILL':m===2?'
 const STREAK_TXT=s=>s===5?{key:'spree',txt:'KILLING SPREE'}:s===8||(s>8&&s%4===0)?{key:'godlike',txt:'GODLIKE'}:null;
 /* ---------- load assets ---------- */
 await window.__BOOT;
+await ensureInstalled();
 const KIT=await loadKit({},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';window.hubMsg&&hubMsg({type:'arcade:progress',value:k});});window.hubMsg&&hubMsg({type:'arcade:ready'});
 const {makeWizard,makeAvatar,SKINS,TEX_GLOW,HAIR_COLORS,HAIR_STYLES,SKIN_TONES,CHARS}=KIT;
 show('loading',false);
