@@ -31,6 +31,11 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 En el lobby del celular cada estudiante elige **personaje** (Mage, Monk o Necromancer), **peinado** (Short, Messy, Bob, Pigtails, Ponytail, Long), **color de pelo** (8), **tono de piel** (6) y **túnica** (6 colores = 6 hechizos). Los tres son de José Saavedra: comparten cuerpo y cabeza, así que cualquier peinado sirve con cualquier traje; el color de la túnica tiñe el traje y el sombrero. Tienen caras con expresiones (enojado al lanzar, preocupado al recibir daño, ojos cerrados al caer, felices en la victoria) y el mismo rig y animaciones que los magos. Su hitbox tiene la misma altura y la misma proporción de cabeza que la de los magos, para que ningún personaje sea más difícil de acertar.
 Para regenerar sus archivos: `python3 tools/chibi_build.py <carpeta con Mage/ Monk/ Necromancer/>`.
 
+## Sonido
+
+- **Efectos** (`public/sfx/fx/`, ElevenLabs): cada hechizo con 4 tomas que se alternan, impactos, headshot, daño, muerte, kill, salto, aterrizaje, pasos (en silencio al ir agachado), respawn; en el proyector: jugador entra, cuenta regresiva, gong de inicio, victoria, alarma de grimorio robado, captura, colina. Si un archivo no carga suena el tono sintético de respaldo.
+- **Música** (`public/sfx/music/`, solo el proyector; los teléfonos nunca la descargan): *Angelic Warfare* en el lobby y *Military Warzone* durante la intro y la partida. Hace fundido entre pistas y baja de volumen mientras Noctis habla.
+
 ## Voz de Noctis (ElevenLabs · Cassius)
 
 1. Descarga la toma completa de las 20 frases (en el orden de `tools/noctis_voice.py`).
@@ -70,4 +75,4 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 ## Autoría y créditos
 
 © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Idea, diseño y código: todos los derechos reservados.
-Personajes chibi Mage, Monk y Necromancer ("Cute RPG Character"): **José Saavedra**, usados con su permiso · Three.js r169 (MIT) · Wizard ×3: BRUNO 365 (CC-BY-4.0) · Universal Animation Library: Quaternius (CC0) · Fuentes Bebas Neue y Barlow Condensed (SIL OFL) · QR: Kazuhiko Arase (MIT) · Noctis, bastones y demás recursos aportados por el docente (verificar licencias antes de publicar).
+Personajes chibi Mage, Monk y Necromancer ("Cute RPG Character"): **José Saavedra**, usados con su permiso · Three.js r169 (MIT) · Wizard ×3: BRUNO 365 (CC-BY-4.0) · Universal Animation Library: Quaternius (CC0) · Fuentes Bebas Neue y Barlow Condensed (SIL OFL) · QR: Kazuhiko Arase (MIT) · Efectos de sonido generados con ElevenLabs · Música del proyector: "Angelic Warfare" (nickpanek) y "Military Warzone" (desifreemusic), Pixabay · Noctis, bastones y demás recursos aportados por el docente (verificar licencias antes de publicar).
