@@ -1,10 +1,10 @@
 // Noctis Battlegrounds service worker: stores the game's models, textures, fonts and code on the phone.
 // Bump VERSION whenever assets change; phones then download only the new copy once.
-const VERSION = 'nbg-v7';
+const VERSION = 'nbg-v8';
 const CORE = [
-  'play.html', 'manifest.webmanifest', 'shared/arena.js', 'lib/kit.js', 'lib/castle.js',
+  'play.html', 'manifest.webmanifest', 'shared/arena.js', 'lib/kit.js', 'lib/arena3d.js',
   'assets/castle/tower_A.glb', 'assets/castle/tower_B.glb', 'assets/castle/castle.glb', 'assets/deco/crate_A_big.glb', 'assets/deco/crate_B_big.glb', 'assets/deco/barrel.glb', 'assets/deco/weaponrack.glb',
-  'assets/deco/mountain_A_grass_trees.glb', 'assets/deco/mountain_B_grass_trees.glb', 'assets/deco/mountain_C_grass_trees.glb', 'assets/kn/flag-banner-long.glb', 'assets/kn/lantern.glb', 'assets/kn/metal-gate.glb',
+  'assets/deco/mountain_A_grass_trees.glb', 'assets/deco/mountain_B_grass_trees.glb', 'assets/deco/mountain_C_grass_trees.glb', 'assets/kn/lantern.glb', 'assets/kn/metal-gate.glb',
   'a_wizard.js', 'a_staffs.js', 'a_ual.js', 'wiz0.webp', 'wiz1.webp', 'wiz2.webp',
   'vendor/three/three.module.min.js', 'vendor/three/addons/loaders/GLTFLoader.js', 'vendor/three/addons/utils/BufferGeometryUtils.js',
   'vendor/fonts.css', 'vendor/fonts/bebas-neue-latin-400-normal.woff2', 'vendor/fonts/barlow-condensed-latin-600-normal.woff2', 'vendor/fonts/barlow-condensed-latin-700-normal.woff2',

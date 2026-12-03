@@ -6,20 +6,36 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 
 ## Cómo se juega
 
-- **Proyector:** abre la página principal y pulsa **OPEN THE ARENA** (activa el sonido y la voz de Noctis).
-- **Celulares:** escanean el QR (o entran a `/play` con el código de 4 letras), escriben su nombre y eligen túnica. Ven su mago en 3D y su equipo (**Luna** o **Sol**).
-- El docente puede cambiar a alguien de equipo (clic en su nombre), mezclar equipos, y agregar o quitar **bots** (sirve para grupos de 1 o 2 estudiantes y para probar solo).
-- **START MATCH** → cuenta regresiva → Team Deathmatch: gana el primer equipo en llegar a 25 eliminaciones o el que tenga más al terminar los 4:00.
-- **Controles del celular:** joystick a la izquierda (aparece donde pongas el dedo), deslizar a la derecha para girar la cámara, **CAST** (mantener = disparo continuo, también gira la cámara al arrastrar), **BLINK** (salto corto, 5 s de recarga) y un segundo botón de disparo a la izquierda. Hay **auto-apuntado suave**.
-- **En PC (para probar):** WASD, clic para disparar (captura el ratón), Shift o Espacio para Blink.
-- Al morir, la cámara muestra al mago que te eliminó y reapareces a los 4 s.
-- **Final:** tabla con K/D, daño, precisión y racha; MVP; "Play of the game" (mejor multikill); retroalimentación por estudiante en el tablero. Cada celular ve sus propias estadísticas.
+- **Proyector:** abre la página principal y pulsa **OPEN THE ARENA** (activa el sonido). Noctis se presenta: perdió a su maestro más allá del velo y entrena magos en estos campos para traerlo de vuelta (continuación de *Noctis Tower*).
+- **Celulares:** escanean el QR (o entran a `/play` con el código de 4 letras), escriben su nombre y eligen túnica.
+- **Órdenes:** **Order of Illumination** (cian) y **Coven of the Eclipse** (rojo). En el proyector: ⇄ junto a cada nombre (o arrastrarlo) lo pasa a la otra orden; **BALANCE** reparte por igual, **SHUFFLE** mezcla, **+ BOT / − BOT** por orden.
+- **Modo y mapa** se eligen arriba en el lobby del proyector:
+
+| Modo | Cómo se gana | Tiempo | Reaparición |
+|---|---|---|---|
+| Team Deathmatch | 25 eliminaciones | 4:00 | 4 s |
+| Capture the Grimoire | Robar el grimorio enemigo y llevarlo al tuyo (el tuyo debe estar en casa). 3 capturas | 6:00 | 5 s |
+| King of the Hill | 1 punto por segundo con la colina sin rivales dentro. 100 puntos | 5:00 | 4 s |
+| Elimination | Una vida por ronda; gana la ronda la orden que quede en pie. 4 rondas | 1:30 por ronda | siguiente ronda |
+| Free for All | Todos contra todos, 15 eliminaciones | 4:00 | 3 s |
+
+  El grimorio cae donde muere quien lo lleva; vuelve solo a los 15 s o si alguien de su orden lo toca.
+- **Mapas:** Castillo Noctis (atardecer), Biblioteca Arcana (estantes, mezzanines, velas flotantes) y Puerto Nocturno (muelles, canal que frena, barco central, torres de vigía).
+- **Inicio de partida:** presentación estilo COD Mobile en el proyector (cada orden posando, VS, modo y mapa, cuenta 3-2-1). **Final:** los ganadores posan alrededor de Noctis, el MVP flota bajo un foco, confeti; luego tabla, MVP, Play of the game y retroalimentación.
+- **Controles del celular:** joystick a la izquierda, deslizar a la derecha para girar, **CAST**, **JUMP**, **CROUCH**. En PC: WASD, clic para disparar, Espacio salta, C agacha, H muestra hitboxes.
+- **Rachas (voz de Noctis):** Double / Triple / Ultra Kill / Rampage (cadena de bajas con menos de 10 s entre cada una) y Killing Spree (5 sin morir) / Godlike (8 sin morir).
+
+## Voz de Noctis (ElevenLabs · Cassius)
+
+1. Descarga la toma completa de las 20 frases (en el orden de `tools/noctis_voice.py`).
+2. `python3 tools/noctis_voice.py ruta/a/la_toma.mp3` → corta por silencios y crea `public/sfx/noctis/*.mp3` (narración con reverb suave; rachas con voz robótica + reverb). Si no encuentra exactamente 20 frases, ajusta `--noise` o `--gap`.
+3. Sube la versión del service worker. Mientras no existan los archivos, el proyector usa la voz del navegador y las rachas usan los sonidos anteriores.
 
 ## Carga rápida y ancho de banda
 
 - Primera visita del celular ≈ 430 KB (modelos, texturas, Three.js, fuentes). Un *service worker* lo guarda en el teléfono: desde la segunda vez carga desde el celular y no gasta Render.
 - La página se puede **instalar** (Android: botón INSTALL en el lobby; iPhone: Compartir → Agregar a pantalla de inicio). Instalada abre en pantalla completa y Safari no borra la caché tan fácil.
-- Si cambias modelos o texturas, sube la versión en `public/sw.js` (`nbg-v1` → `nbg-v2`).
+- Si cambias modelos, texturas o audios, sube la versión en `public/sw.js` (`nbg-v8` → `nbg-v9`).
 - Durante la partida el servidor manda 15 actualizaciones por segundo: unos 10 MB por partida de 4 minutos con 6 celulares + proyector.
 
 ## Técnica
@@ -31,21 +47,18 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 - Local: `npm install` y `npm start` → http://localhost:3000 (proyector) y http://localhost:3000/play (celular).
 - Render: `render.yaml` incluido (servicio web gratuito, `npm start`).
 
-## Mapa: Castillo Noctis
+## Mapas
 
-Tres rutas inspiradas en CS / Valorant / Halo, en espejo para que ambos equipos tengan lo mismo:
-- **Patio largo (norte):** visión lejana, cobertura baja y un balcón de madera a 3 m con escaleras en ambos extremos (se puede pasar por debajo).
-- **Torre (centro):** torreón de dos pisos con cuatro puertas, escaleras interiores y techo con parapeto (zona de Rey de la colina).
-- **Galerías (sur):** pasillos estrechos, puertas y esquinas ciegas.
-- Geometría en `public/shared/arena.js` (la misma para colisiones, disparos y bots). Los bots navegan con una malla de puntos generada automáticamente (A*).
-- Decoración: torres, castillo, cajas, barriles, estandartes, faroles, rastrillo y montañas de KayKit Medieval Hexagon (Kay Lousberg, CC0) y Kenney (CC0), tomados de Castle Quest.
+Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisiones, disparos y bots, con navegación A* automática). Render 3D por tema en `public/lib/arena3d.js` (texturas procedurales, sin descargas extra).
+- **Castillo Noctis:** patio largo con balcón (norte), torreón de dos pisos (centro, colina), galerías estrechas (sur).
+- **Biblioteca Arcana:** mezzanines de lectura con escaleras junto a cada base, pasillos de estanterías, rotonda de columnas con el orbe (colina), archivo sur.
+- **Puerto Nocturno:** muelles a ambos lados de un canal (el agua frena), dos puentes, barco atracado con cubierta a 1.4 m (colina), bodegas y torres de vigía.
+- Decoración: KayKit Medieval Hexagon (Kay Lousberg, CC0) y Kenney (CC0).
 
 ## Pendiente (siguientes versiones)
 
-- Modos Captura el grimorio y Rey de la torre (la zona central ya está marcada en el mapa).
 - Kill cams 3D reales en el proyector y repetición de la "Play of the game".
 - Escuelas de magia con habilidades distintas (control, movilidad, ultimate) y varitas tipo SMG / sniper / escopeta.
-- Voz de Noctis con ElevenLabs (Cassius); por ahora usa la voz del navegador (mejor en Edge).
 - Leaderboard global (Supabase).
 
 ## Autoría y créditos

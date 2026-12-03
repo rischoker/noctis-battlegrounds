@@ -10,7 +10,7 @@ a=s.index('/* ---------------- rules ---------------- */');b=s.index('/* -------
 core=s[a:b]
 for x,y in [("const newCode = () => { let c; do c = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); while (rooms.has(c)); return c; };","const newCode = () => 'PRAC';"),
   ("crypto.randomBytes(12).toString('hex')","String(Math.random())"),("crypto.randomBytes(8).toString('hex')","String(Math.random()).slice(2)"),("crypto.randomInt(6)","Math.floor(Math.random()*6)"),
-  ("function pushRoster(r) { io.to('room:' + r.code).emit('roster', { players: rosterOf(r), phase: r.phase }); }","function pushRoster(r) { BUS('roster', { players: rosterOf(r), phase: r.phase }); }"),
+  ("function pushRoster(r) { io.to('room:' + r.code).emit('roster', { players: rosterOf(r), phase: r.phase, cfg: cfgOf(r) }); }","function pushRoster(r) { BUS('roster', { players: rosterOf(r), phase: r.phase, cfg: cfgOf(r) }); }"),
   ("const toRoom = (r, ev, d) => io.to('room:' + r.code).emit(ev, d);","const toRoom = (r, ev, d) => BUS(ev, d);"),
   ("const toPlayer = (p, ev, d) => { if (p.sid) io.to(p.sid).emit(ev, d); };","const toPlayer = (p, ev, d) => { if (p.sid) BUS(ev, d); };")]:
     assert x in core,x; core=core.replace(x,y)
@@ -28,13 +28,13 @@ const H = {
   join(data, ack) {
     if (!me) { me = newPlayer(r, { name: cleanName(data.name) || 'Wizard', skin: 0, team: 'A' }); r.players.set(me.pid, me); }
     me.sid = 'local'; me.name = cleanName(data.name) || me.name;
-    ack && setTimeout(() => ack({ ok: true, pid: me.pid, n: me.n, you: { name: me.name, skin: me.skin, team: me.team }, players: rosterOf(r), phase: r.phase, rules: publicRules(), state: null, result: null }), 0);
+    ack && setTimeout(() => ack({ ok: true, pid: me.pid, n: me.n, you: { name: me.name, skin: me.skin, team: me.team }, players: rosterOf(r), phase: r.phase, rules: publicRules(r), cfg: cfgOf(r), state: null, result: null }), 0);
     pushRoster(r);
   },
   robe(s) { s = Number(s); if (me && s >= 0 && s < 6) { me.skin = s; pushRoster(r); } },
   in(d) {
     if (!me || !me.alive || r.phase !== 'match' || !d) return;
-    const y = Math.max(0, Number(d.y) || 0); const p = A.collide({ x: Number(d.x), z: Number(d.z), y });
+    const M = MAP(r); const y = Math.max(M.BASE, Number(d.y) || 0); const p = M.collide({ x: Number(d.x), z: Number(d.z), y });
     me.x = p.x; me.z = p.z; me.y = y; me.ry = Number(d.ry) || 0; me.moving = !!d.m; me.air = !!d.a; me.crouch = !!d.c;
   },
   shoot(d) { if (me && d) shoot(r, me, Number(d.x), Number(d.y), Number(d.z), Number(d.lag) / 1000); },
@@ -53,6 +53,8 @@ const H = {
     }
     pushRoster(r);
   },
+  'host:config'(d) { if (!d || r.phase === 'match' || r.phase === 'countdown') return; if (MODES[d.mode]) r.mode = d.mode; if (A.MAPS[d.map]) r.mapId = d.map; pushRoster(r); },
+  'host:team'(d) { const p = [...r.players.values()].find(q => q.n === (d && d.n)); if (!p || r.phase === 'match' || r.phase === 'countdown') return; p.team = d.team === 'A' || d.team === 'B' ? d.team : p.team === 'A' ? 'B' : 'A'; pushRoster(r); },
   'host:start'() { if (r.phase === 'lobby' || r.phase === 'end') startMatch(r); },
   'host:lobby'() { r.phase = 'lobby'; r.proj = []; for (const p of r.players.values()) p.alive = false; BUS('phase', { phase: 'lobby' }); pushRoster(r); },
   'host:end'() { if (r.phase === 'match' || r.phase === 'countdown') endMatch(r); },
@@ -82,22 +84,27 @@ R("socket.on('connect',()=>{if(S.code&&S.phase!=='join')doJoin(true);});","")
 R('<div id="lobbyMsg">Waiting for the host to start…</div>',
 '''<div class="botrow"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
   <span class="lbl" style="margin-left:14px">Enemies</span><button class="arrow sm" data-b="B-">−</button><b id="nB">0</b><button class="arrow sm" data-b="B+">+</button></div>
+  <div class="chips" id="pModes"></div><div class="chips" id="pMaps"></div><button class="arrow sm" id="swap" style="width:auto;padding:0 12px;font-size:18px">⇄ SWITCH ORDER</button>
   <button class="btn" id="go">START MATCH</button>
   <div id="lobbyMsg">WASD move · Mouse aim · Click cast · Space jump · C crouch · H hitboxes · Esc frees the mouse</div>''')
 R('#lobbyMsg{color:var(--dim);font-size:17px;text-align:center}','''#lobbyMsg{color:var(--dim);font-size:17px;text-align:center}
 body.playing #quit{display:block}
 @media (hover:hover) and (pointer:fine){.abtn{display:none!important}}
+.chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end;max-width:min(520px,90vw)}.chip{font-family:var(--head);font-size:17px;letter-spacing:.05em;padding:4px 10px;background:#ffffff14;color:var(--ink);border:1px solid var(--line);cursor:pointer}.chip.on{background:var(--ink);color:var(--bg)}
 .botrow{display:flex;align-items:center;gap:8px}.botrow b{font-family:var(--head);font-size:30px;min-width:22px;text-align:center}.arrow.sm{width:40px;height:40px;font-size:24px}
 #endBtns{display:flex;gap:10px;margin-top:8px}#quit{display:none;z-index:8;position:fixed;top:calc(8px + env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));pointer-events:auto;font-family:var(--head);font-size:18px;letter-spacing:.06em;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:4px 12px;cursor:pointer}''')
 R('<div id="endMsg" class="lbl" style="margin-top:10px">Look at the big screen!</div>','<div id="endMsg" class="lbl" style="margin-top:10px"></div><div id="endBtns"><button class="btn" id="again">PLAY AGAIN</button><button class="btn ghost" id="back">LOBBY</button></div>')
 R('<div id="dead" class="hidden">','<button id="quit">END</button>\n<div id="dead" class="hidden">')
 R("$('endMsg').textContent=r.mvp===S.n?'★ YOU ARE THE MVP ★':'Look at the big screen!';","$('endMsg').textContent=r.mvp===S.n?'★ YOU ARE THE MVP ★':'MVP: '+((r.stats.find(x=>x.n===r.mvp)||{}).name||'—');")
+R("function applyCfg(cfg){if(!cfg)return;","function applyCfg(cfg){if(!cfg)return;$('pModes').innerHTML=cfg.modes.map(m=>'<button class=\"chip'+(m.id===cfg.mode?' on':'')+'\" data-mode=\"'+m.id+'\">'+m.name.toUpperCase()+'</button>').join('');$('pMaps').innerHTML=cfg.maps.map(m=>'<button class=\"chip'+(m.id===cfg.map?' on':'')+'\" data-map=\"'+m.id+'\">'+m.name.toUpperCase()+'</button>').join('');")
 R("function updateLobbyUI(){","function updateLobbyUI(){$('nA').textContent=S.roster.filter(p=>p.bot&&p.team==='A').length;$('nB').textContent=S.roster.filter(p=>p.bot&&p.team==='B').length;")
 R("$('prev').onclick=","""document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const [t,op]=[b.dataset.b[0],b.dataset.b[1]];socket.emit('host:bot',op==='+'?{add:true,team:t}:{team:t});});
-$('go').onclick=()=>{ac();socket.emit('host:start');};$('again').onclick=()=>socket.emit('host:start');$('back').onclick=()=>socket.emit('host:lobby');
+$('go').onclick=()=>{ac();socket.emit('host:start');};
+$('pModes').onclick=e=>{const b=e.target.closest('[data-mode]');if(b)socket.emit('host:config',{mode:b.dataset.mode});};$('pMaps').onclick=e=>{const b=e.target.closest('[data-map]');if(b)socket.emit('host:config',{map:b.dataset.map});};
+$('swap').onclick=()=>socket.emit('host:team',{n:S.n});$('again').onclick=()=>socket.emit('host:start');$('back').onclick=()=>socket.emit('host:lobby');
 $('quit').onclick=()=>{try{document.exitPointerLock&&document.exitPointerLock();}catch(e){}socket.emit('host:end');};
 $('prev').onclick=""")
-R("setLobbyWizard(S.skin,S.team);syncRoster(res.players);show('join',false);","setLobbyWizard(S.skin,S.team);syncRoster(res.players);show('join',false);if(!S.botsSeeded){S.botsSeeded=1;['A','A','B','B','B'].forEach(t=>socket.emit('host:bot',{add:true,team:t}));}")
+R("setLobbyWizard(S.skin,S.team);applyCfg(res.cfg);syncRoster(res.players);show('join',false);","setLobbyWizard(S.skin,S.team);applyCfg(res.cfg);syncRoster(res.players);show('join',false);if(!S.botsSeeded){S.botsSeeded=1;['A','A','B','B','B'].forEach(t=>socket.emit('host:bot',{add:true,team:t}));}")
 R("ctrl.addEventListener('mousedown',e=>{if(e.button===0){if(document.pointerLockElement!==ctrl){ctrl.requestPointerLock&&ctrl.requestPointerLock();}IN.fire=true;tryCast();}});",
   "ctrl.addEventListener('mousedown',e=>{IN.mouseDown=true;if(e.button===0){if(document.pointerLockElement!==ctrl){try{const p=ctrl.requestPointerLock&&ctrl.requestPointerLock();p&&p.catch&&p.catch(()=>{});}catch(err){}}IN.fire=true;tryCast();}});")
 R("addEventListener('mouseup',()=>{if(IN.fireId===null)IN.fire=false;});","addEventListener('mouseup',()=>{IN.mouseDown=false;if(IN.fireId===null)IN.fire=false;});")

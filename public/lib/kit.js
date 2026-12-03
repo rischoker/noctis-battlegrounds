@@ -77,21 +77,27 @@ function rotate(pos,nor,i,pv,ax,ay,az,w){if(w<=.001)return;if(Math.abs(ax)+Math.
   if(nor){const a=nor[j],b=nor[j+1],c=nor[j+2];nor[j]=m[0]*a+m[1]*b+m[2]*c;nor[j+1]=m[3]*a+m[4]*b+m[5]*c;nor[j+2]=m[6]*a+m[7]*b+m[8]*c;}}
 function rotatePoint(v,pv,ax,ay,az){const m=rotMat(ax,ay,az,_m);const x=v.x-pv.x,y=v.y-pv.y,z=v.z-pv.z;v.set(pv.x+m[0]*x+m[1]*y+m[2]*z,pv.y+m[3]*x+m[4]*y+m[5]*z,pv.z+m[6]*x+m[7]*y+m[8]*z);return v;}
 function capsuleW(p,a,b,r0,r1){const ab=b.clone().sub(a),t=clamp(p.clone().sub(a).dot(ab)/ab.lengthSq(),0,1);const d=p.distanceTo(a.clone().addScaledVector(ab,t));return {t,w:1-ss(r0,r1,d)};}
-const CPIV={neck:V(0,3.2,.25),tip:V(-.15,4.55,-.15),tail:V(-.15,1.75,-.4),lSh:V(-.5,3,.35),lHand:V(-1.08,2.22,.35),rSh:V(.5,3.05,.45),rHand:V(1.12,2.78,.85),earL:V(-.62,4.45,.1),earR:V(.62,4.45,.1),bookTop:V(-.45,2.55,.75)};
+const CPIV={chest:V(0,2.05,.3),tip2:V(-.2,5.0,-.25),neck:V(0,3.2,.25),tip:V(-.15,4.55,-.15),tail:V(-.15,1.75,-.4),lSh:V(-.5,3,.35),lHand:V(-1.08,2.22,.35),rSh:V(.5,3.05,.45),rHand:V(1.12,2.78,.85),earL:V(-.62,4.45,.1),earR:V(.62,4.45,.1),bookTop:V(-.45,2.55,.75)};
 function makeCat(){
   const lam=map=>new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide});
   const matBody=lam(CAT_EYES.open);const root=new THREE.Group();const inner=new THREE.Group();const FEET=V(0,.72,.3);inner.position.copy(FEET).multiplyScalar(-1);root.add(inner);
   const body=new THREE.Mesh(CAT_RAW['0'].clone(),matBody),book=new THREE.Mesh(CAT_RAW['1'].clone(),lam(TX.catBook)),staff=new THREE.Mesh(CAT_RAW['2'].clone(),lam(TX.catStaff));
   inner.add(body,book,staff);[body,book,staff].forEach(m=>m.castShadow=true);
   function rig(mesh,kind){const P=mesh.geometry.attributes.position,N=mesh.geometry.attributes.normal,n=P.count;const rest=Float32Array.from(P.array),restN=Float32Array.from(N.array);
-    const W={head:new Float32Array(n),tip:new Float32Array(n),tail:new Float32Array(n),lArm:new Float32Array(n),rArm:new Float32Array(n),earL:new Float32Array(n),earR:new Float32Array(n),breath:new Float32Array(n),book:new Float32Array(n)};const p=V();
+    const W={tailM:new Float32Array(n),tailT:new Float32Array(n),lFore:new Float32Array(n),rFore:new Float32Array(n),chest:new Float32Array(n),tip2:new Float32Array(n),head:new Float32Array(n),tip:new Float32Array(n),tail:new Float32Array(n),lArm:new Float32Array(n),rArm:new Float32Array(n),earL:new Float32Array(n),earR:new Float32Array(n),breath:new Float32Array(n),book:new Float32Array(n)};const p=V();
     for(let i=0;i<n;i++){p.fromArray(rest,i*3);const {x,y,z}=p;
       if(kind==='body'){const tail=ss(-.42,-1.05,z)*(1-ss(3.4,3.8,y))*(1-ss(.6,.9,x));W.tail[i]=tail;
         if(tail<.5){W.head[i]=ss(3.08,3.45,y);W.tip[i]=ss(4.55,5.3,y)*(1-ss(.4,.6,Math.abs(x)));
           W.earL[i]=ss(4.35,4.8,y)*ss(.5,.72,-x)*(1-ss(.1,.3,-z));W.earR[i]=ss(4.35,4.8,y)*ss(.5,.72,x)*(1-ss(.1,.3,-z));
           const la=capsuleW(p,CPIV.lSh,CPIV.lHand,.26,.42);W.lArm[i]=la.w*ss(.02,.3,la.t)*(1-W.head[i]);const ra=capsuleW(p,CPIV.rSh,CPIV.rHand,.26,.42);W.rArm[i]=ra.w*ss(.02,.3,ra.t)*(1-W.head[i]);
+          W.lFore[i]=W.lArm[i]*ss(.48,.66,la.t);W.rFore[i]=W.rArm[i]*ss(.48,.66,ra.t);W.tip2[i]=ss(4.95,5.4,y)*(1-ss(.4,.6,Math.abs(x)));W.chest[i]=ss(1.85,2.55,y);
           W.breath[i]=ss(1.4,2.2,y)*(1-ss(3,3.4,y));}}
       else{W.book[i]=1-ss(2.15,2.6,y);W.breath[i]=ss(1.4,2.2,y)*(1-ss(3,3.4,y));}}
+    if(kind==='body'){ // tail chain: base → middle → tip, measured along the tail
+      let L=0,far=V();for(let i=0;i<n;i++)if(W.tail[i]>.5){p.fromArray(rest,i*3);const d=p.distanceTo(CPIV.tail);if(d>L){L=d;far.copy(p);}}
+      const dir=far.clone().sub(CPIV.tail);CPIV.tailMid=CPIV.tail.clone().addScaledVector(dir,.36);CPIV.tailTip=CPIV.tail.clone().addScaledVector(dir,.68);
+      for(let i=0;i<n;i++)if(W.tail[i]>0){p.fromArray(rest,i*3);const t=p.distanceTo(CPIV.tail)/(L||1);W.tailM[i]=W.tail[i]*ss(.3,.44,t);W.tailT[i]=W.tail[i]*ss(.6,.76,t);}
+      CPIV.lEl=CPIV.lSh.clone().lerp(CPIV.lHand,.55);CPIV.rEl=CPIV.rSh.clone().lerp(CPIV.rHand,.55);}
     return {P,N,rest,restN,W,n,mesh};}
   const rB=rig(body,'body'),rK=rig(book,'book');const sRest=Float32Array.from(staff.geometry.attributes.position.array),sRestN=Float32Array.from(staff.geometry.attributes.normal.array);
   const crystal=(()=>{let m=-1e9;for(let i=1;i<sRest.length;i+=3)m=Math.max(m,sRest[i]);const c=V();let k=0;for(let i=0;i<sRest.length;i+=3)if(sRest[i+1]>m-.45){c.x+=sRest[i];c.y+=sRest[i+1];c.z+=sRest[i+2];k++;}return c.multiplyScalar(1/k);})();
@@ -109,6 +115,11 @@ function makeCat(){
     hit:{dur:1.8,pose(t,S){const k=t<.12?t/.12:Math.exp(-(t-.12)*3)*Math.cos((t-.12)*9);add(S.lean,[-.22,0,.08],k);if(t<.6)S.eye='closed';S.earL-=.4*Math.abs(k);S.earR-=.4*Math.abs(k);}},
     faint:{dur:Infinity,pose(t,S){const e=ss(0,1.4,t);S.eye='closed';add(S.lean,[0,0,1.2],EASE.io(e));S.off[1]-=.3*e;add(S.head,[.3,0,.2],e);}},
     think:{dur:2.8,pose(t,S){const e=env(t,0,.6,2.2,2.8);add(S.head,[-.1,.22,.2],e);add(S.lArm,[-1.4,.3,-.55],e);}},
+    present:{dur:3.2,pose(t,S){const e=env(t,0,.7,2.4,3.2);add(S.lArm,[-.35,0,-1.25],e);add(S.lFore,[-.55,0,-.2],e);add(S.rArm,[-.45,0,.55],e);add(S.chest,[-.07,0,0],e);add(S.head,[.08,0,0],e);S.glow=Math.max(S.glow,e*.5);}},
+    point:{dur:2.6,pose(t,S){const e=env(t,0,.45,1.9,2.6);add(S.rArm,[-1.45,.15,.25],e);add(S.rFore,[-.25,0,0],e);add(S.chest,[0,-.22,0],e);add(S.head,[-.05,.12,0],e);add(S.lArm,[.1,0,-.25],e);S.glow=Math.max(S.glow,e);}},
+    triumph:{dur:3.4,pose(t,S){const e=env(t,0,.6,2.6,3.4);add(S.lArm,[-.55,0,-2.2],e);add(S.lFore,[-.5,0,0],e);add(S.rArm,[-.6,0,1.9],e);add(S.rFore,[-.4,0,0],e);add(S.chest,[-.12,Math.sin(t*3)*.08,0],e);add(S.head,[-.2,0,0],e);
+      S.off[1]+=e*.35;if(t>.4&&t<2.8)S.eye='happy';S.glow=Math.max(S.glow,e);S.aura=Math.max(S.aura,e);}},
+    laugh:{dur:2.4,pose(t,S){const e=env(t,0,.3,1.9,2.4);add(S.head,[-.18+Math.sin(t*16)*.05,0,0],e);add(S.chest,[-.06+Math.sin(t*16)*.04,0,0],e);add(S.lFore,[-.4,0,0],e);if(t<2)S.eye='happy';S.earL+=.2*e;S.earR+=.2*e;}},
     greet:{dur:2.8,pose(t,S){const e=env(t,0,.7,2.0,2.8);add(S.lArm,[-.5,0,-1.7],e);add(S.head,[.22,0,0],env(t,.9,1.3,1.8,2.4));add(S.lean,[.06,0,0],env(t,.9,1.3,1.8,2.4));S.glow=Math.max(S.glow,e*.5);}},
   };
   // energy aura (rune disc, orbiting rings, light column)
@@ -120,25 +131,30 @@ function makeCat(){
     vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 vUv;uniform float t;uniform float k;void main(){float s=sin(vUv.x*40.+vUv.y*6.-t*3.)*.5+.5;float a=(1.-vUv.y)*pow(s,3.)*.8+(1.-vUv.y)*.25;gl_FragColor=vec4(vec3(.35,.95,1.)*a*k,a*k);}`});
   const column=new THREE.Mesh(new THREE.CylinderGeometry(1.6,2.2,9,32,1,true),colM);column.position.y=4.5;aura.add(column);
-  let auraK=0;  function base(){return {head:[0,0,0],tip:[0,0,0],tail:[0,0,0],lArm:[0,0,0],rArm:[0,0,0],earL:0,earR:0,breath:0,book:[0,0],off:[0,0,0],lean:[0,0,0],squash:1,eye:'open',glow:0,aura:0};}
+  let auraK=0;  function base(){return {tailM:[0,0,0],tailT:[0,0,0],lFore:[0,0,0],rFore:[0,0,0],chest:[0,0,0],tip2:[0,0,0],head:[0,0,0],tip:[0,0,0],tail:[0,0,0],lArm:[0,0,0],rArm:[0,0,0],earL:0,earR:0,breath:0,book:[0,0],off:[0,0,0],lean:[0,0,0],squash:1,eye:'open',glow:0,aura:0};}
   function apply(S){
     {const r=rB,pos=r.P.array,nor=r.N.array;pos.set(r.rest);nor.set(r.restN);const W=r.W;
       for(let i=0;i<r.n;i++){const j=i*3;if(W.breath[i]>0){const k=1+S.breath*W.breath[i];pos[j]*=k;pos[j+2]=(pos[j+2]-.25)*k+.25;}
+        // children first, then their parents (hat tip → hat → head → chest; forearm → arm → chest; tail tip → middle → base)
+        rotate(pos,nor,i,CPIV.tip2,S.tip2[0],S.tip2[1],S.tip2[2],W.tip2[i]);
         rotate(pos,nor,i,CPIV.tip,S.tip[0],S.tip[1],S.tip[2],W.tip[i]);rotate(pos,nor,i,CPIV.earL,S.earL,0,S.earL*.4,W.earL[i]);rotate(pos,nor,i,CPIV.earR,S.earR,0,-S.earR*.4,W.earR[i]);
-        rotate(pos,nor,i,CPIV.neck,S.head[0],S.head[1],S.head[2],W.head[i]);rotate(pos,nor,i,CPIV.lSh,S.lArm[0],S.lArm[1],S.lArm[2],W.lArm[i]);rotate(pos,nor,i,CPIV.rSh,S.rArm[0],S.rArm[1],S.rArm[2],W.rArm[i]);
-        if(W.tail[i]>0)rotate(pos,nor,i,CPIV.tail,S.tail[0],S.tail[1],S.tail[2],W.tail[i]);}
+        rotate(pos,nor,i,CPIV.neck,S.head[0],S.head[1],S.head[2],W.head[i]);
+        rotate(pos,nor,i,CPIV.lEl,S.lFore[0],S.lFore[1],S.lFore[2],W.lFore[i]);rotate(pos,nor,i,CPIV.lSh,S.lArm[0],S.lArm[1],S.lArm[2],W.lArm[i]);
+        rotate(pos,nor,i,CPIV.rEl,S.rFore[0],S.rFore[1],S.rFore[2],W.rFore[i]);rotate(pos,nor,i,CPIV.rSh,S.rArm[0],S.rArm[1],S.rArm[2],W.rArm[i]);
+        rotate(pos,nor,i,CPIV.chest,S.chest[0],S.chest[1],S.chest[2],W.chest[i]);
+        if(W.tail[i]>0){rotate(pos,nor,i,CPIV.tailTip,S.tailT[0],S.tailT[1],S.tailT[2],W.tailT[i]);rotate(pos,nor,i,CPIV.tailMid,S.tailM[0],S.tailM[1],S.tailM[2],W.tailM[i]);rotate(pos,nor,i,CPIV.tail,S.tail[0],S.tail[1],S.tail[2],W.tail[i]);}}
       r.P.needsUpdate=r.N.needsUpdate=true;}
     {const r=rK,pos=r.P.array,nor=r.N.array;pos.set(r.rest);nor.set(r.restN);const W=r.W;
-      for(let i=0;i<r.n;i++){const j=i*3;if(W.breath[i]>0){const k=1+S.breath*W.breath[i];pos[j]*=k;pos[j+2]=(pos[j+2]-.25)*k+.25;}rotate(pos,nor,i,CPIV.bookTop,S.book[0],0,S.book[1],W.book[i]);}
+      for(let i=0;i<r.n;i++){const j=i*3;if(W.breath[i]>0){const k=1+S.breath*W.breath[i];pos[j]*=k;pos[j+2]=(pos[j+2]-.25)*k+.25;}rotate(pos,nor,i,CPIV.bookTop,S.book[0],0,S.book[1],W.book[i]);rotate(pos,nor,i,CPIV.chest,S.chest[0]*.6,S.chest[1]*.6,S.chest[2]*.6,1);}
       r.P.needsUpdate=r.N.needsUpdate=true;}
-    {const g=staff.geometry,pos=g.attributes.position.array,nor=g.attributes.normal.array;pos.set(sRest);nor.set(sRestN);const n=pos.length/3;for(let i=0;i<n;i++)rotate(pos,nor,i,CPIV.rSh,S.rArm[0],S.rArm[1],S.rArm[2],1);g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true;}
+    {const g=staff.geometry,pos=g.attributes.position.array,nor=g.attributes.normal.array;pos.set(sRest);nor.set(sRestN);const n=pos.length/3;for(let i=0;i<n;i++){rotate(pos,nor,i,CPIV.rEl,S.rFore[0],S.rFore[1],S.rFore[2],1);rotate(pos,nor,i,CPIV.rSh,S.rArm[0],S.rArm[1],S.rArm[2],1);rotate(pos,nor,i,CPIV.chest,S.chest[0],S.chest[1],S.chest[2],1);}g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true;}
     inner.position.set(-FEET.x+S.off[0],-FEET.y+S.off[1],-FEET.z+S.off[2]);
     root.children[0].rotation.set(0,0,0);
     rootPose.rotation.set(S.lean[0],S.lean[1],S.lean[2]);
   }
   // extra pivot for leaning (at feet)
   const rootPose=new THREE.Group();root.remove(inner);rootPose.add(inner);root.add(rootPose);
-  const crystalWorld=(S,out=V())=>{out.copy(crystal);rotatePoint(out,CPIV.rSh,S.rArm[0],S.rArm[1],S.rArm[2]);inner.localToWorld(out);return out;};
+  const crystalWorld=(S,out=V())=>{out.copy(crystal);rotatePoint(out,CPIV.rEl,S.rFore[0],S.rFore[1],S.rFore[2]);rotatePoint(out,CPIV.rSh,S.rArm[0],S.rArm[1],S.rArm[2]);rotatePoint(out,CPIV.chest,S.chest[0],S.chest[1],S.chest[2]);inner.localToWorld(out);return out;};
   let lastS=base();
   return {root,
     play(n){act={n,a:ACT[n],t:0};},stop(){act=null;},
@@ -149,13 +165,19 @@ function makeCat(){
     update(dt){T+=dt;const S=base();
       if(act){act.t+=dt;act.a.pose(act.t,S);if(act.t>=act.a.dur)act=null;}
       S.off[1]+=(this.hover||0)+Math.sin(T*1.2)*.08*(this.hover?1:0);
-      if(talkT>0){talkT-=dt;S.head[0]+=Math.sin(T*13)*.05;S.head[2]+=Math.sin(T*7)*.04;S.earL+=Math.sin(T*9)*.08;}
+      if(talkT>0){talkT-=dt;S.head[0]+=Math.sin(T*13)*.05;S.head[2]+=Math.sin(T*7)*.04;S.earL+=Math.sin(T*9)*.08;
+        // talking with the paws: forearm beats and a little chest turn
+        S.lFore[0]+=(Math.sin(T*3.1)*.22-.15);S.lArm[2]+=-.18+Math.sin(T*1.7)*.1;S.chest[1]+=Math.sin(T*1.1)*.07;S.rFore[0]+=Math.sin(T*2.3+1)*.06;}
+      // follow-through: the tail ripples base→tip, the hat tip lags behind the head, the chest breathes and sways
+      S.tailM[1]+=Math.sin(T*1.4-.9)*.34;S.tailT[1]+=Math.sin(T*1.4-1.8)*.5;S.tailT[0]+=Math.sin(T*1.1-1.4)*.16;
+      S.tip2[2]+=Math.sin(T*1.3-1.5)*.2;S.tip2[0]+=Math.sin(T*.9-1.2)*.1;
+      S.chest[1]+=Math.sin(T*.55)*.05;S.chest[0]+=Math.sin(T*2.1)*.012;S.rFore[0]+=Math.sin(T*.8)*.04;
       S.breath+=Math.sin(T*2.1)*.018;S.head[0]+=Math.sin(T*1.05)*.03;S.head[2]+=Math.sin(T*.7)*.05;S.head[1]+=Math.sin(T*.43)*.08;
       S.tip[2]+=Math.sin(T*1.3-.6)*.12;S.tail[1]+=Math.sin(T*1.4)*.32;S.tail[0]+=Math.sin(T*.9)*.08;S.book[0]+=Math.sin(T*1.6)*.04-S.off[1]*.25;
       blinkT-=dt;if(blinkT<0){blink=.09;blinkT=2.5+Math.random()*3.5;}if(blink>0){blink-=dt;if(S.eye==='open')S.eye='closed';}
       if(S.eye!==curEye){matBody.map=CAT_EYES[S.eye];curEye=S.eye;}
       apply(S);lastS=S;
-      glowSprite.position.copy(crystal);rotatePoint(glowSprite.position,CPIV.rSh,S.rArm[0],S.rArm[1],S.rArm[2]);glowSprite.material.opacity=.35+S.glow*.65;glowSprite.scale.setScalar(1+S.glow*1.6);
+      glowSprite.position.copy(crystal);rotatePoint(glowSprite.position,CPIV.rEl,S.rFore[0],S.rFore[1],S.rFore[2]);rotatePoint(glowSprite.position,CPIV.rSh,S.rArm[0],S.rArm[1],S.rArm[2]);rotatePoint(glowSprite.position,CPIV.chest,S.chest[0],S.chest[1],S.chest[2]);glowSprite.material.opacity=.35+S.glow*.65;glowSprite.scale.setScalar(1+S.glow*1.6);
       light.position.copy(glowSprite.position);light.intensity=1+S.glow*6;
       S.aura=Math.max(S.aura,this.auraHold||0);auraK+=(S.aura-auraK)*Math.min(1,dt*1.5);auraDisc.material.opacity=auraK*.85;auraDisc.rotation.z+=dt*.25;ring1.material.opacity=ring2.material.opacity=auraK*.8;
       ring1.position.y=2.2+Math.sin(T*.8)*.6;ring2.position.y=3.4+Math.sin(T*.8+2)*.5;ring1.rotation.set(Math.PI/2+Math.sin(T*.6)*.25,0,T*.5);ring2.rotation.set(Math.PI/2+Math.cos(T*.5)*.3,0,-T*.7);
@@ -254,6 +276,7 @@ function makeWizard(skin){
   to('Idle_Loop',0);mixer.update(Math.random()*2);
   let glowK=0,glowT=0,cheerT=0;
   // procedural layers for the arena: run cycle synced to distance, jump tuck, staff swing, clean fall on death
+  let poseName=null,poseK=0,poseT=0;
   let walkW=0,walkTarget=0,phase=0,airK=0,air=false,crouchK=0,crouchOn=false,castT=-1,castDir=1,dieT=-1,landT=0;
   const qL=new THREE.Quaternion(),UP=V(0,1,0),LAT=V(),FWD=V();
   const OVB=['thigh_l','thigh_r','calf_l','calf_r','upperarm_l','upperarm_r','lowerarm_r','spine_02','spine_03','Head'].map(n=>[bones[n],RIG.bindPose[list.indexOf(bones[n])].q]);
@@ -280,10 +303,24 @@ function makeWizard(skin){
       twist*=castDir;}
     rotW(bones.spine_02,UP,twist*.6);rotW(bones.spine_03,UP,twist*.4);
     rotW(bones.upperarm_r,LAT,-raise*1.1);rotW(bones.upperarm_r,UP,twist*.5);rotW(bones.lowerarm_r,LAT,-raise*.5);
+    // held poses for the intro line-up and the victory screen
+    {const want=poseName&&poseName!=='idle'?1:0;poseK+=(want-poseK)*Math.min(1,dt*5);poseT+=dt;const k=EASE.out(poseK),PT=poseT;
+     if(poseK>.01&&poseName){const P=POSES[poseName]||POSES.ready;const r=P(PT);
+       for(const [bn,ax,a] of r.b){const axis=ax==='x'?LAT:ax==='y'?UP:FWD;rotW(bones[bn],axis,a*k);}
+       mesh.position.y+=(r.y||0)*k;point+=(r.point||0)*k;twist+=(r.twist||0)*k;if(r.glow)glowT=Math.max(glowT,.3);}}
     staffPivot.userData.swing=[point,twist*.9];
     // death: fall backwards, staff drops, then sink
     if(dieT>=0){dieT+=dt;const k=e3(dieT/.5);rootG.rotation.x=-k*1.45;rootG.position.y=-clamp((dieT-1.5)/.7,0,1)*.7;}
   }
+  // poses: list of [bone, axis (x = side axis, y = up, z = forward), angle]
+  const POSES={
+    ready:t=>({b:[['thigh_l','x',-.35],['thigh_r','x',.25],['calf_l','x',.5],['calf_r','x',.35],['spine_02','y',-.35],['spine_03','x',.12],['upperarm_r','x',-.9],['lowerarm_r','x',-.6],['upperarm_l','z',-.5],['upperarm_l','x',-.35],['Head','y',.25]],y:-.1,point:.4,twist:-.2}),
+    kneel:t=>({b:[['thigh_l','x',-1.45],['calf_l','x',1.6],['thigh_r','x',.25],['calf_r','x',2.1],['spine_02','x',.18],['upperarm_r','x',-.5],['upperarm_l','x',.3],['Head','x',-.12]],y:-.55,point:-.1}),
+    victory:t=>({b:[['upperarm_r','x',-2.5],['lowerarm_r','x',-.2],['upperarm_l','z',-1.0],['upperarm_l','x',-.4],['spine_03','x',-.12],['Head','x',-.25],['thigh_l','x',-.2],['thigh_r','x',.2]],y:Math.abs(Math.sin(t*3))*.05,point:-.6,glow:1}),
+    mvp:t=>({b:[['upperarm_r','x',-1.2-Math.sin(t*2)*.15],['upperarm_r','z',.9],['upperarm_l','z',-1.4],['upperarm_l','x',-.2],['lowerarm_l','x',-.3],['spine_03','x',-.2],['Head','x',-.22],['thigh_l','x',-.3],['calf_l','x',.6]],y:.35+Math.sin(t*1.6)*.08,point:.9,twist:Math.sin(t*1.2)*.15,glow:1}),
+    point:t=>({b:[['upperarm_r','x',-1.5],['lowerarm_r','x',-.1],['spine_02','y',-.3],['upperarm_l','z',-.3],['Head','y',.15]],point:1.3,glow:1}),
+    defeat:t=>({b:[['spine_02','x',.35],['spine_03','x',.2],['Head','x',.45],['upperarm_r','x',.2],['upperarm_l','x',.2]],y:-.05,point:-.3}),
+    idle:t=>({b:[]})};
   const qa=new THREE.Quaternion(),qp=new THREE.Quaternion(),qr=new THREE.Quaternion(),fw=V();
   // chubby sleeves: push the arms slightly away from the robe after the animation is applied
   function armFix(){mesh.getWorldDirection(fw);{const h=bones.Head,rt=V(1,0,0);h.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(h.quaternion);qr.setFromAxisAngle(rt.applyQuaternion(rootG.getWorldQuaternion(new THREE.Quaternion())),-.38);qa.premultiply(qr);h.quaternion.copy(qp.invert().multiply(qa));}for(const [nm,sg] of [['upperarm_l',1],['upperarm_r',-1]]){const b=bones[nm];b.parent.getWorldQuaternion(qp);qa.copy(qp).multiply(b.quaternion);
@@ -291,6 +328,7 @@ function makeWizard(skin){
   return {root:rootG,skin,
     stride(dist,dt,inAir=false){phase+=dist/.95*Math.PI;walkTarget=dist/Math.max(dt,1e-3)>.6?1:0;if(air&&!inAir)landT=1;air=inAir;},
     crouch(on){crouchOn=!!on;},
+    pose(nm){if(nm!==poseName){poseName=nm;poseT=0;}if(nm==='victory'||nm==='mvp')to('Dance_Loop',.3),setTimeout(()=>{if(poseName===nm&&!dead)to('Idle_Loop',.4);},900);},
     play(nm){if(dead&&nm!=='revive')return;
       if(nm==='walk'||nm==='run'){walkTarget=1;return;}
       if(nm==='stop'){walkTarget=0;return;}
