@@ -209,22 +209,23 @@ const S={n:0,pid:null,code:null,phase:'join',team:'A',skin:0,name:'',rules:null,
   pos:{x:0,z:0,y:0,vy:0,onGround:true},y:0,vy:0,yaw:0,pitch:.18,hp:100,alive:false,lastSend:0,cdBolt:0,cdBlink:0,killer:null,deadUntil:0,moving:false};
 const ENT=new Map(); // n -> entity
 
-function nameTag(name,team){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));sp.scale.set(2.2,.55,1);sp.renderOrder=10;
-  sp.userData.draw=hp=>{g.clearRect(0,0,256,64);g.font='700 30px "Barlow Condensed",sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0f1923';g.strokeText(name.toUpperCase(),128,30);g.fillStyle=TEAM[team].color;g.fillText(name.toUpperCase(),128,30);
-    g.fillStyle='#0f1923aa';g.fillRect(48,42,160,10);g.fillStyle=TEAM[team].color;g.fillRect(50,44,156*clamp(hp/100,0,1),6);t.needsUpdate=true;};sp.userData.draw(100);return sp;}
+// allies: name + health, seen through walls. Enemies: name only, and only while you can actually see them (no health bar, no wallhack)
+function nameTag(name,team,ally){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:!ally}));sp.scale.set(2.2,.55,1);sp.renderOrder=10;
+  let last=-1;sp.userData.draw=hp=>{hp=ally?Math.round(hp):100;if(hp===last)return;last=hp;g.clearRect(0,0,256,64);g.font='700 30px "Barlow Condensed",sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0f1923';g.strokeText(name.toUpperCase(),128,30);g.fillStyle=TEAM[team].color;g.fillText(name.toUpperCase(),128,30);
+    if(ally){g.fillStyle='#0f1923aa';g.fillRect(48,42,160,10);g.fillStyle=TEAM[team].color;g.fillRect(50,44,156*clamp(hp/100,0,1),6);}t.needsUpdate=true;};sp.userData.draw(100);return sp;}
 function ensureEnt(info){let e=ENT.get(info.n);
-  if(e&&(e.skin!==info.skin||e.team!==info.team)){scene.remove(e.g);ENT.delete(info.n);e=null;}
+  if(e&&(e.skin!==info.skin||e.team!==info.team||e.allyOf!==S.team)){scene.remove(e.g);ENT.delete(info.n);e=null;}
   if(e){e.name=info.name;return e;}
   const g=new THREE.Group();const w=makeWizard(info.skin);w.root.scale.setScalar(1.15);g.add(w.root);
   const ring=new THREE.Mesh(new THREE.RingGeometry(.48,.62,24),new THREE.MeshBasicMaterial({color:TEAM[info.team].color,transparent:true,opacity:.85,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.03;g.add(ring);
-  const tag=info.n===S.n?null:nameTag(info.name,info.team);if(tag){tag.position.y=2.05;g.add(tag);}
+  const tag=info.n===S.n?null:nameTag(info.name,info.team,info.team===S.team);if(tag){tag.position.y=2.05;g.add(tag);}
   // hitbox preview (press H): body and head+hat cylinders, exactly what the server tests
   const hb=new THREE.Group();hb.visible=false;const cylM=(c)=>new THREE.MeshBasicMaterial({color:c,wireframe:true,transparent:true,opacity:.55,depthTest:false});
   const body=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0x2ee6d6)),head=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,14,1,true),cylM(0xffcf6b));body.renderOrder=head.renderOrder=20;hb.add(body,head);g.add(hb);
   g.visible=false;scene.add(g);
-  e={n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
-function syncRoster(list){S.roster=list;const ids=new Set(list.map(p=>p.n));for(const [n,e] of ENT)if(!ids.has(n)){scene.remove(e.g);ENT.delete(n);}for(const p of list)ensureEnt(p);
+  e={allyOf:S.team,n:info.n,g,w,tag,hb,hbBody:body,hbHead:head,skin:info.skin,team:info.team,name:info.name,buf:[],hp:100,alive:false,anim:'idle',x:0,z:0,ry:0,vx:0,vz:0};ENT.set(info.n,e);return e;}
+function syncRoster(list){S.roster=list;{const m=list.find(p=>p.n===S.n);if(m&&m.team!==S.team&&S.phase!=='lobby'&&S.phase!=='join'){S.team=m.team;}}const ids=new Set(list.map(p=>p.n));for(const [n,e] of ENT)if(!ids.has(n)){scene.remove(e.g);ENT.delete(n);}for(const p of list)ensureEnt(p);
   const me=list.find(p=>p.n===S.n);if(me){S.me=me;if(me.team!==S.team||me.skin!==S.skin){S.team=me.team;S.skin=me.skin;setLobbyWizard(S.skin,S.team);}updateLobbyUI();}}
 const nameOf=n=>(S.roster.find(p=>p.n===n)||{}).name||'?';const teamOf=n=>(S.roster.find(p=>p.n===n)||{}).team||'A';
 
@@ -395,7 +396,11 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
     e.hb.visible=!!S.showHB;if(S.showHB){const H=(e.n===S.n?S.crouch:e.crouch)?{r:.48,bodyTop:.88,headR:.42,headTop:1.86}:{r:.44,bodyTop:1.22,headR:.42,headTop:2.2};
       e.hbBody.scale.set(H.r,H.bodyTop,H.r);e.hbBody.position.y=H.bodyTop/2;e.hbHead.scale.set(H.headR,H.headTop-H.bodyTop,H.headR);e.hbHead.position.y=(H.bodyTop+H.headTop)/2;}
     e.w.stride(moved<1.5&&e.alive?moved:0,dt,e.n===S.n?!S.pos.onGround:!!(e.air));
-    e.w.update(dt);if(e.tag){e.tag.userData.draw(e.hp);e.tag.visible=e.alive;}
+    e.w.update(dt);if(e.tag){e.tag.userData.draw(e.hp);
+      if(e.team===S.team)e.tag.visible=e.alive;
+      else{ // enemy name only with a clear line of sight from the camera (checked a few times per second)
+        if(!e.losT||now-e.losT>.15){e.losT=now;const c=camera.position,hy=(e.y||0)+(e.crouch?1.4:1.8);e.seen=e.alive&&Math.hypot(e.x-c.x,e.z-c.z)<35&&A.los(c.x,c.y,c.z,e.x,hy,e.z);}
+        e.tag.visible=!!e.seen;}}
     if(!e.alive)e.w._deadT=(e.w._deadT??2.8)-dt;else e.w._deadT=2.8;}
   // bolts
   for(let i=BEAMS.length-1;i>=0;i--){const b=BEAMS[i];b.t+=dt;const travel=Math.min(1,b.t*110/b.L);b.orb.position.lerpVectors(b.from,b.to,travel);

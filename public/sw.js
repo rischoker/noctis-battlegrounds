@@ -1,6 +1,6 @@
 // Noctis Battlegrounds service worker: stores the game's models, textures, fonts and code on the phone.
 // Bump VERSION whenever assets change; phones then download only the new copy once.
-const VERSION = 'nbg-v6';
+const VERSION = 'nbg-v7';
 const CORE = [
   'play.html', 'manifest.webmanifest', 'shared/arena.js', 'lib/kit.js', 'lib/castle.js',
   'assets/castle/tower_A.glb', 'assets/castle/tower_B.glb', 'assets/castle/castle.glb', 'assets/deco/crate_A_big.glb', 'assets/deco/crate_B_big.glb', 'assets/deco/barrel.glb', 'assets/deco/weaponrack.glb',
