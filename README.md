@@ -87,6 +87,13 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **Noctis Castle:** patio largo con balcón (norte), torreón de dos pisos (centro, colina), galerías estrechas (sur).
 - **Arcane Library:** mezzanines de lectura con escaleras junto a cada base, pasillos de estanterías, rotonda de columnas con el orbe (colina), archivo sur.
 - **Night Harbor:** muelles a ambos lados de un canal (el agua frena), dos puentes, barco atracado con cubierta a 1.4 m (colina), bodegas y torres de vigía.
+- **Fairy Grove** (inspirado en el bosque Kokiri): aldea de casas en los árboles con rampas, el Gran Tocón en el centro (colina) y el árbol-casa de los elfos al fondo.
+- **Haunted Hollow** (cabaña tipo Hagrid, embrujada): la cabaña bloquea el centro, la colina frente al porche, cementerio con cripta, calabazas que brillan, fantasmas y dos miradores.
+- **Moss Shrine:** ruinas de un templo con estrado de tres escalones (colina), columnata rota, cuatro templos con piso alto y la estatua del bosque vigilando desde el norte.
+- **Mushroom Hollow:** los magos son diminutos: hongo gigante con escalones de hongo repisa (colina en el sombrero), cuatro hongos más pequeños, bellotas, castañas y botones; al fondo el diorama del bosque y los niños gigantes Maya y Espen.
+- **Frostspire:** paso helado bajo la aurora: estanque congelado con agujas de hielo (colina), cornisa alta al norte, pinos nevados y nieve cayendo.
+- Modelos de José Saavedra (árbol-casa élfico, estatua del bosque, cabaña, diorama y niños): convertidos a GLB con `meshopt` + texturas WebP (≈1,4 MB en total) en `public/assets/jose/`; se decodifican con `vendor/three/addons/libs/meshopt_decoder.module.js`.
+- **Vista previa:** en el lobby del proyector, al pasar el puntero sobre un mapa (o al tocarlo) sale una tarjeta con la imagen (`public/maps/<id>.webp`) y una descripción.
 - Decoración: KayKit Medieval Hexagon (Kay Lousberg, CC0) y Kenney (CC0).
 
 ## Pendiente (siguientes versiones)
@@ -98,4 +105,4 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 ## Autoría y créditos
 
 © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Idea, diseño y código: todos los derechos reservados.
-Personajes chibi Mage, Monk y Necromancer ("Cute RPG Character"): **José Saavedra**, usados con su permiso · Three.js r169 (MIT) · Wizard ×3: BRUNO 365 (CC-BY-4.0) · Universal Animation Library: Quaternius (CC0) · Fuentes Bebas Neue y Barlow Condensed (SIL OFL) · QR: Kazuhiko Arase (MIT) · Efectos de sonido generados con ElevenLabs · Música del proyector: "Angelic Warfare" (nickpanek) y "Military Warzone" (desifreemusic), Pixabay · Noctis, bastones y demás recursos aportados por el docente (verificar licencias antes de publicar).
+Personajes chibi Mage, Monk y Necromancer ("Cute RPG Character"): **José Saavedra**, usados con su permiso · Modelos de los mapas (Cherry Blossom Elf Tree, Forest Statue, Stylized Forest Cabin, Maya and Espen): **José Saavedra**, usados con su permiso · Three.js r169 (MIT) · Wizard ×3: BRUNO 365 (CC-BY-4.0) · Universal Animation Library: Quaternius (CC0) · Fuentes Bebas Neue y Barlow Condensed (SIL OFL) · QR: Kazuhiko Arase (MIT) · Efectos de sonido generados con ElevenLabs · Música del proyector: "Angelic Warfare" (nickpanek) y "Military Warzone" (desifreemusic), Pixabay · Noctis, bastones y demás recursos aportados por el docente (verificar licencias antes de publicar).

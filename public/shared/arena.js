@@ -4,7 +4,7 @@
 // © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). All rights reserved.
 (function (root) {
   const R = 0.45, BODY_H = 1.7, STEP = 0.45, G = 22;
-  const WALK = new Set(['plat', 'roof', 'dock', 'hull']);
+  const WALK = new Set(['plat', 'roof', 'dock', 'hull', 'dais', 'stump', 'cap', 'button', 'porch']);
 
   function makeMap(def) {
     const BASE = def.base || 0;
@@ -313,8 +313,164 @@
     POI: [[0, -1, 1.4], [-11, 0, 4.2], [11, 0, 4.2], [-20, -17, 0], [20, 17, 0], [0, -14, 0], [0, 14, 0], [-16, 0, 0], [16, 0, 0], [-5, -20, -1.2], [5, 20, -1.2]],
   });
 
-  const MAPS = { castle, library, harbor };
-  const API = Object.assign({ MAPS, list: [castle, library, harbor].map(m => ({ id: m.id, name: m.name })), get: id => MAPS[id] || castle, R, BODY_H, STEP, G }, castle);
+
+  /* =================== MAP 4 · FAIRY GROVE (Kokiri-style forest village) =================== */
+  const grove = makeMap({ id: 'grove', name: 'Fairy Grove', theme: 'grove', W: 34, D: 24, base: 0,
+    build({ B, both, wallZ, stairsX, stairsZ }) {
+      const W = 34, D = 24, T = 2, OH = 9;
+      B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');
+      B(-W - T / 2, 0, T, 2 * D, OH, 'outer'); B(W + T / 2, 0, T, 2 * D, OH, 'outer');
+      for (const s of [-1, 1]) wallZ(s * 26, -D, D, [[-14, -10], [-2, 2], [10, 14]], 4, 'wall', 1.2);   // living hedges
+      both(-30, -8, 1.4, 1.4, 1.3, 'crate'); both(-30, 8, 1.4, 1.4, 1.3, 'crate');
+      // the great stump in the middle (King of the Hill on top), root steps north and south
+      B(0, 0, 8, 8, 2.4, 'stump');
+      stairsZ(-7.6, 1, 0, 2.4, 8, 0.3, 0.45, 0, false); stairsZ(7.6, -1, 0, 2.4, 8, 0.3, 0.45, 0, false);
+      // four tree houses: a deck on a trunk, a ramp toward the middle, two hut walls for cover
+      for (const sz of [-1, 1]) {
+        both(-14, sz * 13, 2.4, 2.4, 2.6, 'trunk'); both(-14, sz * 13, 6, 6, 3.0, 'plat', 2.6);
+        stairsX(-6.5, -1, sz * 13, 1.8, 10, 0.3, 0.45);
+        both(-14, sz * 15.8, 5.4, 0.35, 4.6, 'hut', 3.0); both(-16.8, sz * 13, 0.35, 5.4, 4.6, 'hut', 3.0);
+      }
+      // fallen logs, mossy rocks and bushes
+      both(-8, -6, 4, 1, 1.0, 'log'); both(-8, 6, 4, 1, 1.0, 'log');
+      both(-20, 0, 1.6, 4, 1.3, 'rock'); both(-4, -17.5, 2, 2, 1.6, 'rock'); both(-4, 17.5, 2, 2, 1.6, 'rock');
+      both(-20, -18, 3, 1, 1.0, 'log'); both(-20, 18, 3, 1, 1.0, 'log');
+      both(-11, -3, 1.6, 1.6, 1.4, 'bush'); both(-11, 3.2, 1.6, 1.6, 1.4, 'bush'); both(-22, -8, 1.6, 1.6, 1.4, 'bush'); both(-22, 8, 1.6, 1.6, 1.4, 'bush');
+      B(0, -17, 6, 1.2, 1.1, 'log'); B(0, 17, 6, 1.2, 1.1, 'log');
+      both(-9, -21, 1.6, 1.6, 10, 'tree'); both(-9, 21, 1.6, 1.6, 10, 'tree'); both(-21, -12, 1.6, 1.6, 10, 'tree'); both(-21, 12, 1.6, 1.6, 10, 'tree');
+      both(-4.6, -10, 1.4, 1.4, 10, 'tree'); both(-4.6, 10, 1.4, 1.4, 10, 'tree');
+    },
+    SPAWNS: { A: [[-29.5, -4], [-29.5, 0], [-29.5, 4], [-31, -2], [-31, 2], [-29.5, -14], [-29.5, 14], [-31, 6]],
+              B: [[29.5, 4], [29.5, 0], [29.5, -4], [31, 2], [31, -2], [29.5, 14], [29.5, -14], [31, -6]] },
+    ffa: [[-14, -13], [14, 13], [-14, 13], [14, -13], [0, -12], [0, 12], [-8, 0], [8, 0], [-18, -21], [18, 21], [-17, 4], [17, -4]],
+    ZONE: { x: 0, z: 0, r: 3.6, y: 2.4 }, FLAGS: { A: [-31.5, 0], B: [31.5, 0] },
+    POI: [[0, 0, 2.4], [-14, -13, 3], [14, -13, 3], [-14, 13, 3], [14, 13, 3], [0, -14, 0], [0, 14, 0], [-8, 0, 0], [8, 0, 0], [-18, 0, 0], [18, 0, 0]],
+  });
+
+  /* =================== MAP 5 · HAUNTED HOLLOW (a cabin in a cursed wood) =================== */
+  const hollow = makeMap({ id: 'hollow', name: 'Haunted Hollow', theme: 'hollow', W: 34, D: 24, base: 0,
+    build({ B, both, wallZ, stairsX }) {
+      const W = 34, D = 24, T = 2, OH = 8;
+      B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');
+      B(-W - T / 2, 0, T, 2 * D, OH, 'outer'); B(W + T / 2, 0, T, 2 * D, OH, 'outer');
+      for (const s of [-1, 1]) wallZ(s * 26, -D, D, [[-14, -10], [-2, 2], [10, 14]], 4.2, 'wall', 1.2);   // old graveyard walls
+      both(-30, -8, 1.4, 1.4, 1.3, 'crate'); both(-30, 8, 1.4, 1.4, 1.3, 'crate');
+      // the haunted cabin blocks the middle; its porch faces the hill (south)
+      B(0, -3, 13, 8.4, 7, 'cabin'); B(0, 2.0, 7, 1.6, 0.45, 'porch');
+      // graveyard north: headstones and a crypt
+      for (const [x, z] of [[-4, -13], [-7, -15.5], [-3, -18], [-9, -19], [-11, -13.5]]) both(x, z, 1.1, 0.4, 1.2, 'grave');
+      B(0, -17, 4.6, 3.4, 3.6, 'crypt');
+      // pumpkin patch south (around the hill) and fences
+      for (const [x, z] of [[-6, 12.5], [-9, 15.5], [-4, 17], [-11, 11], [-7, 20]]) both(x, z, 1, 1, 0.9, 'pumpkin');
+      both(-13, 8.5, 0.3, 6, 1.0, 'fence'); both(-13, -9, 0.3, 6, 1.0, 'fence'); both(-18, 15, 6, 0.3, 1.0, 'fence');
+      // crooked dead trees
+      both(-16, -3, 1.4, 1.4, 8, 'tree'); both(-17, 5, 1.4, 1.4, 8, 'tree'); both(-8, -22, 1.4, 1.4, 8, 'tree'); both(-21, -18, 1.4, 1.4, 8, 'tree'); both(-15, 21, 1.4, 1.4, 8, 'tree');
+      // the old well and hay bales
+      both(-9, 3.5, 1.8, 1.8, 1.0, 'well'); both(-21, -5, 1.6, 1.6, 1.2, 'crate'); both(-20, 10, 2.4, 1.2, 1.2, 'crate');
+      // lookouts in the north corners (high ground), reached by a ramp
+      both(-17, -14, 4, 4, 3.2, 'plat', 2.8);
+      stairsX(-10.6, -1, -15, 1.6, 11, 0.2909, 0.4);
+      both(-17, -16.1, 4, 0.25, 4.3, 'rail', 3.2); both(-19.1, -14, 0.25, 4, 4.3, 'rail', 3.2);
+    },
+    SPAWNS: { A: [[-29.5, -4], [-29.5, 0], [-29.5, 4], [-31, -2], [-31, 2], [-29.5, -14], [-29.5, 14], [-31, 6]],
+              B: [[29.5, 4], [29.5, 0], [29.5, -4], [31, 2], [31, -2], [29.5, 14], [29.5, -14], [31, -6]] },
+    ffa: [[-17, -14], [17, -14], [0, 12], [0, -21], [-9, 8], [9, 8], [-12, -2], [12, -2], [-6, 19], [6, 19], [-20, 1], [20, 1]],
+    ZONE: { x: 0, z: 8, r: 3.6, y: 0 }, FLAGS: { A: [-31.5, 0], B: [31.5, 0] },
+    POI: [[0, 8, 0], [-17, -14, 3.2], [17, -14, 3.2], [0, -13, 0], [-9, 0, 0], [9, 0, 0], [-8, 16, 0], [8, 16, 0], [-18, 4, 0], [18, 4, 0], [0, 20, 0]],
+  });
+
+  /* =================== MAP 6 · MOSS SHRINE (ruins of an old forest temple) =================== */
+  const shrine = makeMap({ id: 'shrine', name: 'Moss Shrine', theme: 'shrine', W: 32, D: 24, base: 0,
+    build({ B, both, wallZ, stairsX, stairsZ }) {
+      const W = 32, D = 24, T = 2, OH = 9;
+      B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');
+      B(-W - T / 2, 0, T, 2 * D, OH, 'outer'); B(W + T / 2, 0, T, 2 * D, OH, 'outer');
+      for (const s of [-1, 1]) wallZ(s * 24.5, -D, D, [[-14, -10], [-2, 2], [10, 14]], 5, 'wall', 1.2);
+      both(-28.5, -8, 1.4, 1.4, 1.3, 'crate'); both(-28.5, 8, 1.4, 1.4, 1.3, 'crate');
+      // the dais: three low tiers (step up anywhere), King of the Hill on top
+      B(0, 0, 11, 11, 0.4, 'dais'); B(0, 0, 8.6, 8.6, 0.8, 'dais'); B(0, 0, 6.2, 6.2, 1.2, 'dais');
+      // broken colonnade around it (some short enough to hide behind)
+      for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * Math.PI * 2; B(+(Math.cos(a) * 8.2).toFixed(2), +(Math.sin(a) * 7.6).toFixed(2), 1.1, 1.1, i % 2 ? 1.5 : 6, 'column'); }
+      // four ruined temples with an upper floor (stairs on the inner side)
+      for (const sz of [-1, 1]) {
+        both(-15, sz * 14, 6, 6, 3.2, 'plat', 2.8);
+        for (const [dx, dz] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]]) both(-15 + dx, sz * 14 + dz, 0.8, 0.8, 2.8, 'column');
+        stairsX(-7.6, -1, sz * 14, 1.8, 11, 3.2 / 11, 0.4);
+        both(-15, sz * 17.1, 6, 0.6, 4.6, 'ruin', 3.2); both(-18.1, sz * 14, 0.6, 3.5, 4.6, 'ruin', 3.2);
+      }
+      // fallen walls and mossy boulders
+      both(-8, -19.5, 5, 0.8, 2.2, 'ruin'); both(-8, 19.5, 5, 0.8, 2.2, 'ruin'); both(-19.5, 0, 0.8, 5, 2.2, 'ruin');
+      both(-5.5, -11.5, 1.8, 1.8, 1.4, 'rock'); both(-5.5, 11.5, 1.8, 1.8, 1.4, 'rock'); both(-21, -7, 2.2, 2.2, 1.6, 'rock'); both(-21, 7, 2.2, 2.2, 1.6, 'rock');
+      B(0, -15, 4, 1.2, 1.1, 'rock'); B(0, 15, 4, 1.2, 1.1, 'rock');
+      both(-11, -5, 1.2, 3, 1.1, 'low'); both(-11, 5, 1.2, 3, 1.1, 'low');
+    },
+    SPAWNS: { A: [[-27.5, -4], [-27.5, 0], [-27.5, 4], [-29, -2], [-29, 2], [-27.5, -14], [-27.5, 14], [-29, 6]],
+              B: [[27.5, 4], [27.5, 0], [27.5, -4], [29, 2], [29, -2], [27.5, 14], [27.5, -14], [29, -6]] },
+    ffa: [[-15, -14], [15, 14], [-15, 14], [15, -14], [0, -11], [0, 11], [-11, 0], [11, 0], [-8, -22], [8, 22], [-19, -3], [19, 3]],
+    ZONE: { x: 0, z: 0, r: 3, y: 1.2 }, FLAGS: { A: [-29.5, 0], B: [29.5, 0] },
+    POI: [[0, 0, 1.2], [-15, -14, 3.2], [15, -14, 3.2], [-15, 14, 3.2], [15, 14, 3.2], [0, -18, 0], [0, 18, 0], [-11, 0, 0], [11, 0, 0], [-17, -5, 0], [17, 5, 0]],
+  });
+
+  /* =================== MAP 7 · MUSHROOM HOLLOW (you are tiny: giant mushrooms, acorns and buttons) =================== */
+  const mushroom = makeMap({ id: 'mushroom', name: 'Mushroom Hollow', theme: 'mushroom', W: 34, D: 24, base: 0,
+    build({ B, both, wallZ, stairsX, stairsZ }) {
+      const W = 34, D = 24, T = 2, OH = 10;
+      B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');
+      B(-W - T / 2, 0, T, 2 * D, OH, 'outer'); B(W + T / 2, 0, T, 2 * D, OH, 'outer');
+      for (const s of [-1, 1]) wallZ(s * 26, -D, D, [[-14, -10], [-2, 2], [10, 14]], 3.6, 'wall', 1.2);   // fallen twigs
+      both(-30, -8, 1.4, 1.4, 1.3, 'crate'); both(-30, 8, 1.4, 1.4, 1.3, 'crate');
+      // the giant mushroom: climb the shelf fungi to its cap (King of the Hill up there)
+      B(0, 0, 2.8, 2.8, 3.6, 'stem'); B(0, 0, 9, 9, 4.0, 'cap', 3.6);
+      stairsZ(-9.3, 1, 0, 2.2, 12, 4.0 / 12, 0.4, 0, false); stairsZ(9.3, -1, 0, 2.2, 12, 4.0 / 12, 0.4, 0, false);
+      // four smaller mushrooms (platforms) with fungus steps toward the middle
+      for (const sz of [-1, 1]) {
+        both(-15, sz * 12, 1.6, 1.6, 2.0, 'stem'); both(-15, sz * 12, 5.4, 5.4, 2.4, 'cap', 2.0);
+        stairsX(-9.1, -1, sz * 12, 1.6, 8, 0.3, 0.4);
+      }
+      // acorns and a chestnut (cover), sewing buttons (low steps), pebbles
+      both(-7, -5, 1.6, 1.6, 1.9, 'acorn'); both(-7, 5, 1.6, 1.6, 1.9, 'acorn'); both(-20, -2, 1.6, 1.6, 1.9, 'acorn'); both(-12, -21, 1.6, 1.6, 1.9, 'acorn');
+      both(-21, 6, 2.6, 2.6, 2.4, 'nut'); B(0, -18.5, 2.6, 2.6, 2.4, 'nut'); B(0, 18.5, 2.6, 2.6, 2.4, 'nut');
+      both(-9, -16, 2.6, 2.6, 0.4, 'button'); both(-9, 16, 2.6, 2.6, 0.4, 'button'); both(-20, 18, 2.6, 2.6, 0.4, 'button');
+      both(-4, -13.5, 1.4, 1, 1.0, 'pebble'); both(-4, 13.5, 1.4, 1, 1.0, 'pebble'); both(-21.5, -14, 1.8, 1.2, 1.2, 'pebble'); both(-12, 0, 1.2, 1.6, 1.1, 'pebble');
+    },
+    SPAWNS: { A: [[-29.5, -4], [-29.5, 0], [-29.5, 4], [-31, -2], [-31, 2], [-29.5, -14], [-29.5, 14], [-31, 6]],
+              B: [[29.5, 4], [29.5, 0], [29.5, -4], [31, 2], [31, -2], [29.5, 14], [29.5, -14], [31, -6]] },
+    ffa: [[-15, -12], [15, 12], [-15, 12], [15, -12], [0, -14], [0, 14], [-9, 0], [9, 0], [-20, -20], [20, 20], [-18, 2], [18, -2]],
+    ZONE: { x: 0, z: 0, r: 3.8, y: 4.0 }, FLAGS: { A: [-31.5, 0], B: [31.5, 0] },
+    POI: [[0, 0, 4.0], [-15, -12, 2.4], [15, -12, 2.4], [-15, 12, 2.4], [15, 12, 2.4], [0, -14, 0], [0, 14, 0], [-9, 0, 0], [9, 0, 0], [-19, 0, 0], [19, 0, 0]],
+  });
+
+  /* =================== MAP 8 · FROSTSPIRE (an icy pass under the aurora) =================== */
+  const frost = makeMap({ id: 'frost', name: 'Frostspire', theme: 'frost', W: 34, D: 24, base: 0,
+    build({ B, both, wallX, wallZ, stairsX }) {
+      const W = 34, D = 24, T = 2, OH = 10;
+      B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');
+      B(-W - T / 2, 0, T, 2 * D, OH, 'outer'); B(W + T / 2, 0, T, 2 * D, OH, 'outer');
+      for (const s of [-1, 1]) wallZ(s * 26, -D, D, [[-14, -10], [-2, 2], [10, 14]], 5, 'wall', 1.2);
+      both(-30, -8, 1.4, 1.4, 1.3, 'crate'); both(-30, 8, 1.4, 1.4, 1.3, 'crate');
+      // the frozen pond (King of the Hill) ringed by ice spires
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; B(+(Math.cos(a) * 6.8).toFixed(2), +(Math.sin(a) * 6.2).toFixed(2), 1.3, 1.3, i % 3 === 1 ? 2 : 5.5, 'crystal'); }
+      // north ridge: a long rock ledge with snow walls (high ground), stairs at both ends
+      B(0, -19.5, 26, 4, 2.8, 'plat', 2.4);
+      stairsX(-18.4, 1, -19.5, 3, 9, 2.8 / 9, 0.6);
+      wallX(-17.4, -13, 13, [[-1.2, 1.2]], 3.9, 'snowwall', 0.5, 2.8);
+      both(-8, -19.5, 1, 1, 2.4, 'pillar'); both(-3, -19.5, 1, 1, 2.4, 'pillar');
+      // south: a ruined watch hut and a broken bridge rail
+      both(-9, 16, 5, 0.8, 3, 'ruin'); both(-11.1, 18.6, 0.8, 4.4, 3, 'ruin'); B(0, 19.5, 5, 1.2, 1.2, 'ice');
+      // ice blocks, snow drifts and pines
+      both(-12, -5, 1.6, 1.6, 1.3, 'ice'); both(-12, 5, 1.6, 1.6, 1.3, 'ice'); both(-19, 0, 1.4, 4.4, 1.1, 'snow');
+      both(-5, -12, 3, 1.2, 1.0, 'snow'); both(-5, 12, 3, 1.2, 1.0, 'snow'); both(-20, -12, 1.6, 1.6, 1.4, 'ice'); both(-17, 11, 1.6, 1.6, 1.4, 'ice');
+      both(-15, -6, 1.4, 1.4, 9, 'pine'); both(-16, 6.5, 1.4, 1.4, 9, 'pine'); both(-22, 19, 1.4, 1.4, 9, 'pine'); both(-6, 21, 1.4, 1.4, 9, 'pine'); both(-22, -21.5, 1.4, 1.4, 9, 'pine');
+    },
+    SPAWNS: { A: [[-29.5, -4], [-29.5, 0], [-29.5, 4], [-31, -2], [-31, 2], [-29.5, -14], [-29.5, 14], [-31, 6]],
+              B: [[29.5, 4], [29.5, 0], [29.5, -4], [31, 2], [31, -2], [29.5, 14], [29.5, -14], [31, -6]] },
+    ffa: [[-10, -19.5], [10, -19.5], [0, -10], [0, 10], [-12, 0], [12, 0], [-8, 13], [8, 13], [-20, 7], [20, -7], [-20, -17], [20, 17]],
+    ZONE: { x: 0, z: 0, r: 4.2, y: 0 }, FLAGS: { A: [-31.5, 0], B: [31.5, 0] },
+    POI: [[0, 0, 0], [-10, -19.5, 2.8], [10, -19.5, 2.8], [0, -19.5, 2.8], [-12, 0, 0], [12, 0, 0], [-8, 13, 0], [8, 13, 0], [-19, -6, 0], [19, 6, 0], [0, 16, 0]],
+  });
+
+  const MAPS = { castle, library, harbor, grove, hollow, shrine, mushroom, frost };
+  const API = Object.assign({ MAPS, list: Object.values(MAPS).map(m => ({ id: m.id, name: m.name })), get: id => MAPS[id] || castle, R, BODY_H, STEP, G }, castle);
   API.MAPS = MAPS; API.get = id => MAPS[id] || castle;
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.ARENA = API;
 })(typeof self !== 'undefined' ? self : this);

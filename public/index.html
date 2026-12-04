@@ -127,6 +127,13 @@ body.match #say{bottom:12px}
 .chip{font-family:var(--head);font-size:21px;letter-spacing:.06em;padding:6px 14px;background:#ffffff12;color:var(--ink);border:1px solid var(--line);cursor:pointer;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}
 .chip.on{background:var(--ink);color:var(--bg)}.chip:hover{filter:brightness(1.2)}
 #modeInfo{font-size:19px;color:var(--dim)}
+#maps .chip{font-size:17px;padding:4px 11px}
+/* map preview: shows on hover (mouse) or for a few seconds after a tap (touch screen) */
+#mapPrev{position:absolute;top:calc(100% + 16px);left:50%;transform:translateX(-50%) translateY(-6px);width:min(400px,34vw);background:var(--panel);border:1px solid var(--line);border-bottom:3px solid #b79cff;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:6;text-align:left}
+#mapPrev.on{opacity:1;transform:translateX(-50%)}
+#mapPrev img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#0f1923}
+#mapPrev b{display:block;font-family:var(--head);font-size:24px;letter-spacing:.06em;padding:6px 12px 0}
+#mapPrev span{display:block;font-size:17px;color:var(--dim);padding:0 12px 8px}
 .team li .mv{font-family:var(--head);font-size:18px;background:#ffffff14;border:0;color:var(--ink);padding:2px 9px;margin-left:8px;cursor:pointer}
 .team li .kick{margin-left:4px;color:#ff8a94}.team li .kick.arm{background:#ff4655;color:#fff}
 .team .row{display:flex;gap:6px;margin-top:8px}.team .row button{flex:1}
@@ -188,7 +195,7 @@ window.__BOOT=(async()=>{try{
 <button id="volBtn" title="Volume">🔊</button><div id="volPanel" class="hidden"></div>
 <div id="lobbyUI" class="hidden">
   <div id="title"><b>NOCTIS</b><span>BATTLEGROUNDS</span></div>
-  <div id="cfg"><div class="lbl">Mode</div><div class="chips" id="modes"></div><div class="lbl">Map</div><div class="chips" id="maps"></div><div id="modeInfo"></div></div>
+  <div id="cfg"><div class="lbl">Mode</div><div class="chips" id="modes"></div><div class="lbl">Map</div><div class="chips" id="maps"></div><div id="modeInfo"></div><div id="mapPrev"><img alt=""><b></b><span></span></div></div>
   <div id="join"><div id="qr"></div><div><div class="lbl">Scan or enter</div><div id="roomCode">····</div><div id="joinUrl"></div></div></div>
   <div class="teams">
     <div class="team" id="tA" data-t="A"><h3>ORDER OF ILLUMINATION</h3><button class="btn ghost small" data-bot="A+">+ BOT</button></div>
@@ -417,7 +424,15 @@ function applyCfg(cfg){if(!cfg)return;const prev=H.cfg.mode;H.cfg=cfg;A=ARENA.ge
   $('tA').querySelector('h3').textContent=cfg.mode==='ffa'?'WIZARDS':TEAM.A.name;$('tB').querySelector('h3').textContent=cfg.mode==='ffa'?'WIZARDS':TEAM.B.name;
   if(prev!==cfg.mode&&started&&H.phase==='lobby'&&performance.now()-H.said>1500){H.said=performance.now();const k={koth:'koth',ctf:'ctf',elim:'elim',ffa:'ffa',tdm:'orders'}[cfg.mode];say(k,{act:cfg.mode==='ffa'?'laugh':'point'});}}
 $('modes').onclick=e=>{const b=e.target.closest('[data-mode]');if(b)socket.emit('host:config',{mode:b.dataset.mode});};
-$('maps').onclick=e=>{const b=e.target.closest('[data-map]');if(b)socket.emit('host:config',{map:b.dataset.map});};
+$('maps').onclick=e=>{const b=e.target.closest('[data-map]');if(b){socket.emit('host:config',{map:b.dataset.map});mapPrev(b.dataset.map,3500);}};
+const MAP_INFO={castle:'Sunset castle: a keep in the middle, a long balcony and tight galleries.',library:'Candle-lit library: shelves, reading galleries and the great orb.',harbor:'Night harbour: docks, a ship in the canal and two watchtowers.',
+  grove:'A forest village of tree houses around the Great Stump.',hollow:'A haunted cabin, a graveyard and a glowing pumpkin patch.',shrine:'Mossy temple ruins under the gaze of the old forest statue.',
+  mushroom:'You are tiny! Climb giant mushrooms among acorns and buttons.',frost:'An icy pass under the aurora: a frozen pond and a high ridge.'};
+let prevT=null;
+function mapPrev(id,ms){const el=$('mapPrev');clearTimeout(prevT);if(!id){el.classList.remove('on');return;}const m=(H.cfg.maps||[]).find(x=>x.id===id);
+  el.querySelector('img').src='maps/'+id+'.webp';el.querySelector('b').textContent=(m?m.name:id).toUpperCase();el.querySelector('span').textContent=MAP_INFO[id]||'';el.classList.add('on');if(ms)prevT=setTimeout(()=>el.classList.remove('on'),ms);}
+$('maps').addEventListener('pointerover',e=>{const b=e.target.closest('[data-map]');if(b&&e.pointerType==='mouse')mapPrev(b.dataset.map);});
+$('maps').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')mapPrev(null);});
 function onRoster(d){H.roster=d.players;if(d.cfg)applyCfg(d.cfg);
   for(const p of d.players)if(!H.lastJoin.has(p.n)){H.lastJoin.add(p.n);if(H.phase==='lobby'&&started){SFX.join();if(!p.bot&&performance.now()-H.said>2500&&performance.now()>voiceEnd){H.said=performance.now();const hi=(p.medal|0)>=5,where=H.cfg.mode==='ffa'?'trial':p.team==='A'?'Order of Illumination':'Coven of the Eclipse';say(null,{text:hi?`${p.name}... a ${MEDALS[p.medal|0].name} wizard joins the ${where}!`:`${p.name} joins the ${where}.`,act:hi?'surprise':Math.random()<.5?'wave':'greet'});}}}
   buildChips(d.players);
@@ -528,7 +543,9 @@ function paintSides(){const ffa=H.cfg.mode==='ffa';
   for(const t of ['A','B']){const el=$('rows'+t);el.innerHTML='';[...H.players.values()].filter(p=>p.team===t).sort((a,b)=>(b.k||0)-(a.k||0)).forEach(p=>{
     const d=document.createElement('div');d.className='prow'+(p.alive?'':' dead');d.innerHTML=`<span>${esc(p.name)}${p.bot?' <small style="color:#9aa6b2">BOT</small>':''}</span><span class="kd">${p.k||0} / ${p.d||0}</span><div class="hp"><i style="width:${clamp(p.hp,0,100)}%;background:${TEAM[t].color}"></i></div>`;el.appendChild(d);});}}
 const COL={wall:'#a99f90',low:'#5b6670',crate:'#6b4a33',barrel:'#6b4a33',pillar:'#bdb3a3',stair:'#7d6e98',plat:'#6b5a96',roof:'#5e4f8c',parapet:'#d8cfc0',shelf:'#7a4a2a',column:'#d8d0c4',pedestal:'#8c84a8',table:'#8a6040',
-  dock:'#4a3a2c',hull:'#3e2a1e',rail:'#a07850',cabin:'#b08a60',mast:'#6a4a30',shed:'#8a4a3a',tower:'#bdb3a3'};
+  dock:'#4a3a2c',hull:'#3e2a1e',rail:'#a07850',cabin:'#b08a60',mast:'#6a4a30',shed:'#8a4a3a',tower:'#bdb3a3',
+  stump:'#7a5534',trunk:'#5a3a22',hut:'#9a7448',log:'#6a4a30',rock:'#6f7d6c',bush:'#3f7a3a',tree:'#3a2a1e',porch:'#6a5030',grave:'#8a8a96',crypt:'#6a6a7a',pumpkin:'#d9822b',fence:'#5a4a3a',well:'#707070',
+  dais:'#9aa89a',ruin:'#8a9a86',stem:'#d8c8a8',cap:'#c0392b',acorn:'#8a5a2a',nut:'#7a4a20',button:'#c8a060',pebble:'#8a8a8a',crystal:'#9fe8ff',snowwall:'#dfe8f0',ice:'#a8d8f0',snow:'#eef4f8',pine:'#2f5a3a'};
 function drawMap(now){const g=mg;g.clearRect(0,0,map.width,map.height);
   g.fillStyle=A.BASE<0?'#0e2a44':'#1c2733';g.fillRect(mx(-A.W),mz(-A.D),2*A.W*MS,2*A.D*MS);
   const sx=Math.max(...A.SPAWNS.A.map(s=>-s[0]))+3;

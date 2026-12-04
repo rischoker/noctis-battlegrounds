@@ -1,10 +1,11 @@
 // Builds the 3D arena for the phones from the shared map geometry (shared/arena.js):
-// Noctis Castle (sunset castle), Arcane Library (candle-lit library) and Night Harbor (night harbour).
+// Noctis Castle, Arcane Library, Night Harbor, Fairy Grove, Haunted Hollow, Moss Shrine, Mushroom Hollow and Frostspire.
 // What you see is exactly what you collide with and shoot at.
-// © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Props: KayKit by Kay Lousberg (CC0), Kenney (CC0).
+// © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Props: KayKit by Kay Lousberg (CC0), Kenney (CC0); forest models by José Saavedra.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export const TEAMCOL = { A: 0x2ee6d6, B: 0xff4655 };
 
@@ -125,13 +126,13 @@ const glowSprite = (col, s, op = 1) => { const sp = new THREE.Sprite(new THREE.S
 /* ---------- props (GLB), cached across maps ---------- */
 const PROPS = {}; let loader = null;
 async function loadProps(files, onProgress) {
-  loader = loader || new GLTFLoader();
+  loader = loader || new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // the artifact build ships the models as one script of base64 strings (hosts that can't serve .glb)
   if (window.NBG_PROPS_JS && !window.NXP) await new Promise(r => { const sc = document.createElement('script'); sc.src = 'assets/props.js'; sc.onload = sc.onerror = r; document.head.appendChild(sc); });
   const b64 = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
   const load = f => window.NXP && window.NXP[f] ? loader.parseAsync(b64(window.NXP[f]), '') : loader.loadAsync('assets/' + f + '.glb');
   let done = 0; const need = files.filter(f => !(f in PROPS));
-  await Promise.all(need.map(f => load(f).then(g => { PROPS[f] = g.scene; }).catch(() => { PROPS[f] = null; }).finally(() => onProgress && onProgress(++done / need.length))));
+  await Promise.all(need.map(f => load(f).then(g => { PROPS[f] = f.startsWith('jose/') ? lambertize(g.scene) : g.scene; }).catch(() => { PROPS[f] = null; }).finally(() => onProgress && onProgress(++done / need.length))));
 }
 function putter(root) {
   const put = (f, x, y, z, s, ry = 0, tint) => {
@@ -333,7 +334,269 @@ async function harborTheme(root, scene, M, P) {
     } };
 }
 
-const THEMES = { castle: castleTheme, library: libraryTheme, harbor: harborTheme };
+
+/* =================== shared pieces for the forest / nature maps =================== */
+// noisy ground textures (grass, soil, snow, moss) drawn once on a canvas
+function groundTex(base, blot, strokes, n = 900) {
+  return canvasTex(512, (g, S) => {
+    g.fillStyle = base; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 60; i++) { const x = rnd() * S, y = rnd() * S, r = 20 + rnd() * 60; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, blot); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    for (let i = 0; i < n; i++) { const x = rnd() * S, y = rnd() * S; g.strokeStyle = strokes[Math.floor(rnd() * strokes.length)]; g.lineWidth = 1 + rnd() * 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - .5) * 6, y - 4 - rnd() * 8); g.stroke(); }
+  });
+}
+function barkTex(base) {
+  return canvasTex(256, (g, S) => {
+    g.fillStyle = base; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 70; i++) { const x = rnd() * S; g.strokeStyle = `rgba(0,0,0,${0.12 + rnd() * 0.2})`; g.lineWidth = 2 + rnd() * 4; g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= S; y += 32) g.lineTo(x + Math.sin(y * 0.05 + i) * 5, y); g.stroke(); }
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,255,${0.04 + rnd() * 0.06})`; g.fillRect(rnd() * S, rnd() * S, 2 + rnd() * 3, 10 + rnd() * 30); }
+  });
+}
+function leafTex(base, light) {
+  return canvasTex(256, (g, S) => {
+    g.fillStyle = base; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 260; i++) { const x = rnd() * S, y = rnd() * S, r = 5 + rnd() * 10; g.fillStyle = rnd() < .5 ? light : shade(base, 0.7 + rnd() * 0.3); g.beginPath(); g.ellipse(x, y, r, r * 0.6, rnd() * 3, 0, 7); g.fill(); }
+  });
+}
+const lam0 = (o) => new THREE.MeshLambertMaterial(o);
+// a mesh dropped into the arena, frozen in place
+function addM(root, geo, mat, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.scale.set(sx, sy, sz); m.updateMatrix(); m.matrixAutoUpdate = false; root.add(m); return m; }
+// models from José Saavedra: cheaper Lambert materials (they are lit by our sun/moon lights)
+function lambertize(o) { o.traverse(m => { if (m.isMesh) { const s = m.material; m.material = new THREE.MeshLambertMaterial({ map: s.map || null, color: s.color, transparent: s.transparent, alphaTest: s.alphaTest || (s.transparent ? 0.5 : 0), side: THREE.DoubleSide }); } }); return o; }
+function groundPlane(root, M, tex, tile = 4, outerCol, outerR = 170) {
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(2 * M.W, 2 * M.D), new THREE.MeshLambertMaterial({ map: tex }));
+  fl.geometry.attributes.uv.array.forEach((v, i, arr) => { arr[i] = v * (i % 2 ? 2 * M.D : 2 * M.W) / tile; }); fl.rotation.x = -Math.PI / 2; fl.position.y = M.BASE; root.add(fl);
+  if (outerCol != null) { const o = new THREE.Mesh(new THREE.CircleGeometry(outerR, 48), new THREE.MeshLambertMaterial({ color: outerCol })); o.rotation.x = -Math.PI / 2; o.position.y = M.BASE - 0.03; root.add(o); }
+  return fl;
+}
+// a ring of instanced trees (or rocks, pines…) around the arena for depth
+function treeRing(root, geo, mat, n, r0, r1, s0, s1, y = 0) {
+  const inst = new THREE.InstancedMesh(geo, mat, n); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (let i = 0; i < n; i++) { const a = rnd() * Math.PI * 2, r = r0 + rnd() * (r1 - r0), s = s0 + rnd() * (s1 - s0); e.set(0, rnd() * 6.28, 0); q.setFromEuler(e); m4.compose(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r * 0.8), q, new THREE.Vector3(s, s, s)); inst.setMatrixAt(i, m4); }
+  root.add(inst); return inst;
+}
+function roundTreeGeo(trunkCol, leafCol) {   // a stylised round tree as one geometry with vertex colours
+  const parts = []; const t = new THREE.CylinderGeometry(0.25, 0.4, 3, 7); t.translate(0, 1.5, 0); parts.push([t, trunkCol]);
+  for (const [x, y, z, r] of [[0, 4, 0, 1.9], [0.9, 3.4, 0.4, 1.3], [-0.8, 3.6, -0.5, 1.4], [0.2, 5.1, 0.1, 1.3]]) { const s = new THREE.IcosahedronGeometry(r, 1); s.translate(x, y, z); parts.push([s, leafCol]); }
+  return mergeGeometries(parts.map(([g, c]) => { g = g.toNonIndexed(); const col = new THREE.Color(c); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { const k = 0.85 + Math.random() * 0.3; a[i] = col.r * k; a[i + 1] = col.g * k; a[i + 2] = col.b * k; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; }));
+}
+function pineGeo(trunkCol, leafCol, snow) {
+  const parts = []; const t = new THREE.CylinderGeometry(0.2, 0.3, 2, 6); t.translate(0, 1, 0); parts.push([t, trunkCol]);
+  for (let i = 0; i < 4; i++) { const c = new THREE.ConeGeometry(2.2 - i * 0.45, 2.4, 8); c.translate(0, 2.2 + i * 1.5, 0); parts.push([c, i % 2 && snow ? snow : leafCol]); }
+  return mergeGeometries(parts.map(([g, c]) => { g = g.toNonIndexed(); const col = new THREE.Color(c); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { const y = g.attributes.position.getY(i / 3); const k = (snow && c === leafCol && y > 0 ? 1 : 1) * (0.85 + Math.random() * 0.25); a[i] = col.r * k; a[i + 1] = col.g * k; a[i + 2] = col.b * k; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; }));
+}
+function deadTreeGeo(col) {
+  const parts = []; const t = new THREE.CylinderGeometry(0.22, 0.45, 6, 6); t.translate(0, 3, 0); parts.push(t);
+  for (const [y, a, l] of [[3.5, 0.9, 2.2], [4.6, -1.1, 1.8], [5.4, 2.4, 1.6], [2.6, -2.6, 1.4]]) { const b = new THREE.CylinderGeometry(0.06, 0.16, l, 5); b.translate(0, l / 2, 0); b.rotateZ(0.9); b.rotateY(a); b.translate(0, y, 0); parts.push(b); }
+  const g = mergeGeometries(parts.map(p => p.toNonIndexed())); g.deleteAttribute('uv'); const c = new THREE.Color(col); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
+const vcol = (o = {}) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true }, o));
+// motes: floating glowing dots (fireflies, pollen, spirit lights, snow)
+function motes(root, n, col, box, size, opacity = 0.9, additive = true) {
+  const g = new THREE.BufferGeometry(); const p = new Float32Array(n * 3), ph = [];
+  for (let i = 0; i < n; i++) { p[i * 3] = (rnd() * 2 - 1) * box[0]; p[i * 3 + 1] = box[1] + rnd() * box[2]; p[i * 3 + 2] = (rnd() * 2 - 1) * box[3]; ph.push(rnd() * 6.28); }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: col, size, map: glow(), transparent: true, opacity, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, sizeAttenuation: true }));
+  root.add(pts); const base = p.slice();
+  return { pts, update(t, fall) { const a = g.attributes.position.array; for (let i = 0; i < n; i++) { if (fall) { let y = a[i * 3 + 1] - fall; if (y < box[1]) y = box[1] + box[2]; a[i * 3 + 1] = y; a[i * 3] = base[i * 3] + Math.sin(t * 0.6 + ph[i]) * 0.6; } else { a[i * 3] = base[i * 3] + Math.sin(t * 0.5 + ph[i]) * 0.8; a[i * 3 + 1] = base[i * 3 + 1] + Math.sin(t * 0.8 + ph[i] * 2) * 0.5; a[i * 3 + 2] = base[i * 3 + 2] + Math.cos(t * 0.4 + ph[i]) * 0.8; } } g.attributes.position.needsUpdate = true; } };
+}
+const cylIn = (b, seg = 12, k = 1, top = 1) => { const r = Math.min(b.w, b.d) / 2 * k, h = b.y1 - b.y0; const g = new THREE.CylinderGeometry(r * top, r, h, seg); g.translate(0, h / 2, 0); return g; };
+
+/* =================== MAP · FAIRY GROVE =================== */
+async function groveTheme(root, scene, M, P) {
+  scene.background = skyTex([[0, '#5fa8e8'], [.55, '#a8d8f0'], [.8, '#f6e7b4'], [1, '#ffd99a']]);
+  scene.fog = new THREE.Fog(0xbfe0c8, 55, 160);
+  root.add(new THREE.HemisphereLight(0xfff6dc, 0x4a6a3a, 1.7));
+  const sun = new THREE.DirectionalLight(0xfff0c8, 1.5); sun.position.set(25, 40, 18); root.add(sun);
+  seed = 41;
+  const T = { grass: groundTex('#5f9a3e', 'rgba(140,190,80,.35)', ['#4e8a32', '#79b24a', '#3f7a2a']), hedge: leafTex('#3f7a32', '#6aa84a'), bark: barkTex('#6b4a2e'), wood: planks('#9a6a3e'), deck: planks('#b07a46', 5), rock: groundTex('#7c8a78', 'rgba(90,140,70,.4)', ['#6a786a'], 200), leaf: leafTex('#4f8f3a', '#8cc84e') };
+  const mats = { outer: lamb(T.hedge, 0xcfe8c0), wall: lamb(T.hedge), stair: lamb(T.wood), plat: lamb(T.deck), hut: lamb(T.wood, 0xe8c89a) };
+  mergeBlocks(root, M, mats, b => ['outer', 'wall', 'stair', 'plat', 'hut'].includes(b.k) ? b.k : null, k => k === 'outer' ? 4 : 2);
+  groundPlane(root, M, T.grass, 5, 0x5a8a3a);
+  const sx = teamTrims(root, M, 3.8);
+  const barkM = lam0({ map: T.bark }), ringTop = lam0({ color: 0xd8b07a }), rockM = lam0({ map: T.rock, flatShading: true }), leafM = lam0({ map: T.leaf }), roofM = lam0({ color: 0x7a5a9a, flatShading: true });
+  for (const b of M.BLOCKS) {
+    if (b.k === 'stump') { addM(root, cylIn(b, 20, 1.12, 0.92), barkM, b.x, b.y0, b.z); const t = new THREE.Mesh(new THREE.CircleGeometry(Math.min(b.w, b.d) / 2 * 1.03, 24), ringTop); t.rotation.x = -Math.PI / 2; t.position.set(b.x, b.y1 + 0.01, b.z); root.add(t);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + 0.3; const r = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.6, 2.2, 6), barkM); r.position.set(b.x + Math.cos(a) * b.w * 0.58, 0.4, b.z + Math.sin(a) * b.d * 0.58); r.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); root.add(r); } }
+    if (b.k === 'trunk') addM(root, cylIn(b, 10, 1, 0.8), barkM, b.x, b.y0, b.z);
+    if (b.k === 'log') { const len = Math.max(b.w, b.d), r = Math.min(b.w, b.d) / 2; const m = addM(root, new THREE.CylinderGeometry(r, r * 1.1, len, 10), barkM, b.x, b.y0 + r, b.z); m.rotation.set(b.w > b.d ? 0 : Math.PI / 2, 0, b.w > b.d ? Math.PI / 2 : 0); m.updateMatrix(); }
+    if (b.k === 'rock') addM(root, new THREE.DodecahedronGeometry(0.62, 0), rockM, b.x, b.y0 + (b.y1 - b.y0) * 0.45, b.z, b.x, b.w, (b.y1 - b.y0) * 1.1, b.d);
+    if (b.k === 'bush') for (const [dx, dy, dz, r] of [[0, .6, 0, .85], [.35, .9, .2, .6], [-.3, .85, -.25, .6]]) addM(root, new THREE.IcosahedronGeometry(r, 1), leafM, b.x + dx, dy, b.z + dz);
+    if (b.k === 'tree') { addM(root, cylIn(b, 9, 0.7, 0.75), barkM, b.x, 0, b.z); for (const [dx, dy, dz, r] of [[0, 9.5, 0, 3], [1.6, 8.4, .8, 2.1], [-1.5, 8.7, -.9, 2.2], [.3, 11, .2, 2]]) addM(root, new THREE.IcosahedronGeometry(r, 1), leafM, b.x + dx, dy, b.z + dz); }
+    if (b.k === 'plat') { const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(b.w, b.d) * 0.78, 2.4, 4), roofM); roof.position.set(b.x, 7.1, b.z); roof.rotation.y = Math.PI / 4; root.add(roof);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) addM(root, new THREE.CylinderGeometry(0.1, 0.1, 2.9, 5), barkM, b.x + dx * (b.w / 2 - 0.2), 4.6, b.z + dz * (b.d / 2 - 0.2)); }
+  }
+  // the forest around: round trees, a stream of light motes, the Elf tree house (the "Great Tree")
+  treeRing(root, roundTreeGeo(0x5a3a22, 0x4f8f3a), vcol(), 70, 46, 95, 1.8, 3.2);
+  await loadProps(['jose/elf', 'deco/crate_A_big', 'deco/crate_B_big', 'kn/lantern'], P.onProgress);
+  const { put, fit } = putter(root);
+  put('jose/elf', 0, 0, -M.D - 17, 2.3, Math.PI);
+  let ci = 0; for (const b of M.BLOCKS) if (b.k === 'crate') fit(ci++ % 2 ? 'deco/crate_B_big' : 'deco/crate_A_big', b);
+  for (const s of [-1, 1]) for (const z of [-18, -6, 6, 18]) put('kn/lantern', s * (sx + 1.1), 0, z, 1.1);
+  const fl = motes(root, 70, 0xfff2a0, [M.W, 0.6, 5, M.D], 0.35);
+  return { centre: new THREE.Vector3(0, 6.2, 0), crystal: 0x9cff9c, update(dt, t) { fl.update(t); } };
+}
+
+/* =================== MAP · HAUNTED HOLLOW =================== */
+async function hollowTheme(root, scene, M, P) {
+  scene.background = skyTex([[0, '#07040f'], [.5, '#1d1030'], [.8, '#3a1f4a'], [1, '#4a2a3a']]);
+  scene.fog = new THREE.Fog(0x2e1d42, 30, 115);
+  root.add(new THREE.HemisphereLight(0xb8a8e8, 0x2a2030, 1.75));
+  const moonL = new THREE.DirectionalLight(0xc8d0ff, 1.45); moonL.position.set(-25, 40, -30); root.add(moonL);
+  const warm = new THREE.DirectionalLight(0xff9a50, 0.3); warm.position.set(10, 8, 30); root.add(warm);
+  seed = 53;
+  const T = { dirt: groundTex('#4a4a36', 'rgba(70,90,50,.35)', ['#2a3a22', '#4a4a30', '#3a2e22']), stone: bricks('#5a5868', '#3a3846', 6, 3), wood: planks('#5a4030'), old: planks('#4a3a30', 7), crypt: bricks('#6a6878', '#454352', 5, 3) };
+  const mats = { outer: lamb(T.stone, 0x9a92a8), wall: lamb(T.stone), stair: lamb(T.wood), plat: lamb(T.wood), rail: lamb(T.old), porch: lamb(T.old), crypt: lamb(T.crypt), well: lamb(T.crypt, 0xbab0c0) };
+  mergeBlocks(root, M, mats, b => ['outer', 'wall', 'stair', 'plat', 'rail', 'porch', 'crypt', 'well'].includes(b.k) ? b.k : null, k => k === 'outer' ? 3 : 2);
+  groundPlane(root, M, T.dirt, 5, 0x1e1a1a);
+  const sx = teamTrims(root, M, 3.9);
+  const graveM = lam0({ color: 0x8a8898, flatShading: true }), fenceM = lam0({ map: T.old }), deadM = vcol();
+  const pumpM = lam0({ color: 0xe07a1e, emissive: 0x3a1400, flatShading: true }), faceM = new THREE.MeshBasicMaterial({ color: 0xffc040 });
+  const halos = [];
+  for (const b of M.BLOCKS) {
+    if (b.k === 'grave') { addM(root, new THREE.BoxGeometry(b.w, (b.y1 - b.y0) * 0.75, b.d), graveM, b.x, (b.y1 - b.y0) * 0.375, b.z, 0); const top = new THREE.CylinderGeometry(b.w / 2, b.w / 2, b.d, 12, 1, false, 0, Math.PI); top.rotateX(Math.PI / 2); top.rotateZ(Math.PI / 2); addM(root, top, graveM, b.x, (b.y1 - b.y0) * 0.75, b.z, 0); }
+    if (b.k === 'pumpkin') { addM(root, new THREE.SphereGeometry(0.55, 10, 8), pumpM, b.x, 0.45, b.z, rnd() * 6, b.w * 1.05, 0.85, b.d * 1.05);
+      addM(root, new THREE.CylinderGeometry(0.05, 0.08, 0.3, 5), lam0({ color: 0x4a6a2a }), b.x, 0.95, b.z);
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.28), faceM); f.position.set(b.x, 0.5, b.z + (b.z > 0 ? -0.53 : 0.53)); f.rotation.y = b.z > 0 ? Math.PI : 0; root.add(f);
+      const h = glowSprite(0xff9a30, 1.8, 0.55); h.position.set(b.x, 0.6, b.z); root.add(h); halos.push(h); }
+    if (b.k === 'fence') { const along = b.w > b.d, L = Math.max(b.w, b.d); for (let i = 0; i <= Math.round(L / 1.2); i++) { const o = -L / 2 + i * L / Math.round(L / 1.2); addM(root, new THREE.BoxGeometry(0.16, 1.1, 0.16), fenceM, b.x + (along ? o : 0), 0.55, b.z + (along ? 0 : o), rnd() * 0.3); }
+      for (const y of [0.35, 0.8]) addM(root, new THREE.BoxGeometry(along ? L : 0.08, 0.12, along ? 0.08 : L), fenceM, b.x, y, b.z, 0); }
+    if (b.k === 'tree') addM(root, deadTreeGeo(0x2a2028), deadM, b.x, 0, b.z, rnd() * 6, 1.2, 1.3, 1.2);
+    if (b.k === 'crypt') { const r = new THREE.Mesh(new THREE.ConeGeometry(Math.max(b.w, b.d) * 0.75, 1.6, 4), lam0({ color: 0x3a3848, flatShading: true })); r.position.set(b.x, b.y1 + 0.8, b.z); r.rotation.y = Math.PI / 4; root.add(r);
+      const d = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.2), new THREE.MeshBasicMaterial({ color: 0x8a6aff })); d.position.set(b.x, 1.1, b.z + b.d / 2 + 0.02); root.add(d); const h = glowSprite(0x9a7aff, 4, 0.5); h.position.set(b.x, 1.3, b.z + b.d / 2 + 0.4); root.add(h); }
+    if (b.k === 'well') { const rf = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.9, 4), lam0({ color: 0x4a3028, flatShading: true })); rf.position.set(b.x, 2.6, b.z); rf.rotation.y = Math.PI / 4; root.add(rf); for (const s of [-1, 1]) addM(root, new THREE.BoxGeometry(0.15, 1.6, 0.15), fenceM, b.x + s * 0.8, 1.8, b.z); }
+    if (b.k === 'crate') { addM(root, new THREE.BoxGeometry(b.w, b.y1 - b.y0, b.d), lam0({ color: 0xc8a050 }), b.x, (b.y1 + b.y0) / 2, b.z); }
+  }
+  // the woods: dead trees all around, the moon, wandering ghosts
+  treeRing(root, deadTreeGeo(0x1e1620), vcol(), 80, 42, 90, 1.4, 2.6);
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(8, 32), new THREE.MeshBasicMaterial({ color: 0xfff4d8, fog: false })); moon.position.set(-50, 70, -140); moon.lookAt(0, 0, 0); root.add(moon);
+  const mh = glowSprite(0xffe6b0, 55, 0.45); mh.material.fog = false; mh.position.copy(moon.position); root.add(mh);
+  const ghostT = canvasTex(128, g => { const gr = g.createRadialGradient(64, 50, 4, 64, 60, 60); gr.addColorStop(0, 'rgba(230,240,255,.95)'); gr.addColorStop(.6, 'rgba(180,200,255,.35)'); gr.addColorStop(1, 'rgba(160,180,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(30,20,60,.8)'; g.beginPath(); g.ellipse(50, 50, 6, 9, 0, 0, 7); g.ellipse(78, 50, 6, 9, 0, 0, 7); g.fill(); });
+  const ghosts = [0, 1, 2, 3].map(i => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ghostT, transparent: true, opacity: 0.7, depthWrite: false })); s.scale.set(1.8, 2.2, 1); root.add(s); return { s, r: 9 + i * 2.5, ph: i * 1.6, sp: 0.18 + i * 0.05 }; });
+  await loadProps(['jose/cabin', 'kn/lantern'], P.onProgress);
+  const { put } = putter(root);
+  const cab = M.BLOCKS.find(b => b.k === 'cabin');
+  if (cab) { const o = put('jose/cabin', cab.x, 0, cab.z + 0.3, 0.7, 0); if (!o) addM(root, new THREE.BoxGeometry(cab.w, cab.y1, cab.d), lam0({ color: 0x4a3a5a }), cab.x, cab.y1 / 2, cab.z);
+    for (const [dx, y] of [[-2.5, 2.2], [2.5, 2.2], [0, 5.6]]) { const h = glowSprite(0xffc060, 3.2, 0.55); h.position.set(cab.x + dx, y, cab.z + cab.d / 2 + 0.4); root.add(h); halos.push(h); } }
+  for (const s of [-1, 1]) for (const z of [-18, -6, 6, 18]) { put('kn/lantern', s * (sx + 1.1), 0, z, 1.1); const h = glowSprite(0xff9a40, 2.4, 0.5); h.position.set(s * (sx + 1.1), 1.9, z); root.add(h); halos.push(h); }
+  const wisps = motes(root, 40, 0x9affc8, [M.W, 0.5, 4, M.D], 0.3, 0.8);
+  return { centre: new THREE.Vector3(0, 10.5, -3), crystal: 0x9a7aff,
+    update(dt, t) { wisps.update(t); for (const [i, h] of halos.entries()) h.material.opacity = 0.45 + Math.sin(t * 7 + i * 1.3) * 0.1;
+      for (const g of ghosts) { const a = t * g.sp + g.ph; g.s.position.set(Math.cos(a) * g.r * 1.4, 2.4 + Math.sin(t * 1.3 + g.ph) * 0.6, -3 + Math.sin(a) * g.r * 0.9); g.s.material.opacity = 0.35 + Math.sin(t * 0.7 + g.ph) * 0.3; } } };
+}
+
+/* =================== MAP · MOSS SHRINE =================== */
+async function shrineTheme(root, scene, M, P) {
+  scene.background = skyTex([[0, '#2f6a6a'], [.5, '#8fc0b0'], [.85, '#e8eac8'], [1, '#f4e4b0']]);
+  scene.fog = new THREE.Fog(0x9cc4b4, 36, 130);
+  root.add(new THREE.HemisphereLight(0xeaffea, 0x2a4a34, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff0cc, 1.3); sun.position.set(-20, 45, 10); root.add(sun);
+  seed = 67;
+  const T = { moss: groundTex('#4f7a3a', 'rgba(120,170,80,.35)', ['#3e6a2e', '#6a9a46', '#2f5a2a']), stone: bricks('#8a948a', '#5a645a', 5, 3), mossy: bricks('#7a8a6a', '#4e5e48', 6, 3), slab: flagstones('#9aa298', '#6a7268'), wood: planks('#6a5038') };
+  const mats = { outer: lamb(T.mossy, 0xc0d0b0), wall: lamb(T.mossy), stair: lamb(T.slab), plat: lamb(T.slab), ruin: lamb(T.stone), dais: lamb(T.slab, 0xd8e0d0), low: lamb(T.stone, 0xb0c0a0) };
+  mergeBlocks(root, M, mats, b => ['outer', 'wall', 'stair', 'plat', 'ruin', 'dais', 'low'].includes(b.k) ? b.k : null, k => k === 'outer' ? 3.5 : 2);
+  groundPlane(root, M, T.moss, 5, 0x3e6a32);
+  const sx = teamTrims(root, M, 4.6);
+  const colM = lam0({ color: 0xc8ccc0 }), capM = lam0({ color: 0x5a8a3a, flatShading: true }), rockM = lam0({ map: T.stone, color: 0xb8c4b0, flatShading: true });
+  for (const b of M.BLOCKS) {
+    if (b.k === 'column') { addM(root, cylIn(b, 10, 0.95, 0.9), colM, b.x, b.y0, b.z); addM(root, new THREE.BoxGeometry(b.w * 1.2, 0.3, b.d * 1.2), colM, b.x, b.y1 - 0.15, b.z); if (b.y1 - b.y0 > 3) addM(root, new THREE.IcosahedronGeometry(0.55, 0), capM, b.x + 0.2, b.y1 + 0.1, b.z, 0, 1.1, 0.5, 1.1); }
+    if (b.k === 'rock') addM(root, new THREE.DodecahedronGeometry(0.62, 0), rockM, b.x, b.y0 + (b.y1 - b.y0) * 0.45, b.z, b.x * 0.7, b.w, (b.y1 - b.y0) * 1.15, b.d);
+  }
+  // ivy on the ruins, a ring of runes on the dais, light shafts
+  const rune = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.65, 48), new THREE.MeshBasicMaterial({ color: 0x9affd0, transparent: true, opacity: 0.55, depthWrite: false })); rune.rotation.x = -Math.PI / 2; rune.position.set(M.ZONE.x, M.ZONE.y + 0.02, M.ZONE.z); root.add(rune);
+  const shaftM = new THREE.MeshBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  for (const [x, z] of [[-8, -6], [9, 4], [-3, 12], [14, -12], [-16, 10]]) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(3, 26), shaftM); sh.position.set(x, 12, z); sh.rotation.set(0, rnd() * 3, 0.35); root.add(sh); }
+  treeRing(root, roundTreeGeo(0x3a2a1e, 0x2f6a3a), vcol(), 70, 44, 95, 2, 3.6);
+  await loadProps(['jose/statue', 'deco/crate_A_big', 'deco/crate_B_big', 'kn/lantern'], P.onProgress);
+  const { put, fit } = putter(root);
+  put('jose/statue', 0, -0.2, -M.D - 16, 0.3, 0);
+  let ci = 0; for (const b of M.BLOCKS) if (b.k === 'crate') fit(ci++ % 2 ? 'deco/crate_B_big' : 'deco/crate_A_big', b);
+  for (const s of [-1, 1]) for (const z of [-18, -6, 6, 18]) put('kn/lantern', s * (sx + 1.1), 0, z, 1.1);
+  const spirits = motes(root, 60, 0xb8ffd8, [M.W, 0.8, 7, M.D], 0.3);
+  return { centre: new THREE.Vector3(0, 6.5, 0), crystal: 0x9affd0, update(dt, t) { spirits.update(t); rune.rotation.z += dt * 0.3; rune.material.opacity = 0.4 + Math.sin(t * 2) * 0.15; } };
+}
+
+/* =================== MAP · MUSHROOM HOLLOW =================== */
+async function mushroomTheme(root, scene, M, P) {
+  scene.background = skyTex([[0, '#6a8ad0'], [.5, '#e8b0a0'], [.8, '#ffd0a0'], [1, '#ffe8c0']]);
+  scene.fog = new THREE.Fog(0xf0c8a8, 50, 170);
+  root.add(new THREE.HemisphereLight(0xfff0e0, 0x5a4a2a, 1.6));
+  const sun = new THREE.DirectionalLight(0xffe0b0, 1.5); sun.position.set(30, 35, 20); root.add(sun);
+  seed = 79;
+  const T = { soil: groundTex('#6a5a36', 'rgba(110,150,60,.35)', ['#4e6a2a', '#8a6a3a', '#5a7a32'], 1300), bark: barkTex('#7a5a3a'), blade: leafTex('#5a9a3a', '#8ac850'), fungus: planks('#d8a060', 3) };
+  const mats = { outer: lamb(T.blade, 0xd0f0b0), wall: lamb(T.bark), stair: lamb(T.fungus, 0xffd8a0) };
+  mergeBlocks(root, M, mats, b => ['outer', 'wall', 'stair'].includes(b.k) ? b.k : null, k => k === 'outer' ? 5 : 2);
+  groundPlane(root, M, T.soil, 5, 0x5a6a2e);
+  const sx = teamTrims(root, M, 3.4);
+  // red caps with white spots
+  const capT = canvasTex(256, (g, S) => { g.fillStyle = '#c8302a'; g.fillRect(0, 0, S, S); for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(255,248,235,.95)'; g.beginPath(); g.arc(rnd() * S, rnd() * S * 0.8, 8 + rnd() * 16, 0, 7); g.fill(); } });
+  const capM = lam0({ map: capT }), gillM = lam0({ color: 0xf0dcb8 }), stemM = lam0({ color: 0xf2e6cc }), acornM = lam0({ color: 0x9a6a32 }), acornCap = lam0({ color: 0x6a4a28, flatShading: true }), nutM = new THREE.MeshPhongMaterial({ color: 0x7a3e1a, shininess: 60 }), btnM = lam0({ color: 0xd8b070 }), pebM = lam0({ color: 0x9a9890, flatShading: true });
+  for (const b of M.BLOCKS) {
+    if (b.k === 'stem') addM(root, cylIn(b, 16, 0.95, 0.75), stemM, b.x, 0, b.z);
+    if (b.k === 'cap') { // a flat dome: its top is the floor you stand on, its rim stays above your head underneath
+      const r = Math.max(b.w, b.d) * 0.64, h = Math.min(r * 0.2, 1.05), base = b.y1 - h; const g = new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2); addM(root, g, capM, b.x, base, b.z, 0, 1, h / r, 1);
+      const u = new THREE.Mesh(new THREE.CircleGeometry(r, 28), gillM); u.rotation.x = Math.PI / 2; u.position.set(b.x, base - 0.01, b.z); root.add(u); }
+    if (b.k === 'acorn') { addM(root, new THREE.SphereGeometry(0.5, 14, 10), acornM, b.x, 0.85, b.z, 0, b.w * 0.95, (b.y1 - b.y0) * 0.95, b.d * 0.95); addM(root, new THREE.SphereGeometry(0.5, 14, 6, 0, 6.29, 0, 1.7), acornCap, b.x, 1.25, b.z, 0, b.w * 1.05, 1.1, b.d * 1.05); addM(root, new THREE.CylinderGeometry(0.07, 0.1, 0.5, 6), acornCap, b.x, 1.95, b.z); }
+    if (b.k === 'nut') addM(root, new THREE.SphereGeometry(0.5, 18, 14), nutM, b.x, 1.15, b.z, 0, b.w * 1.05, (b.y1 - b.y0) * 0.98, b.d * 1.05);
+    if (b.k === 'button') { addM(root, new THREE.CylinderGeometry(b.w / 2 * 1.05, b.w / 2 * 1.05, 0.4, 24), btnM, b.x, 0.2, b.z); for (const [dx, dz] of [[-.35, -.35], [.35, -.35], [-.35, .35], [.35, .35]]) { const h = new THREE.Mesh(new THREE.CircleGeometry(0.16, 10), lam0({ color: 0x6a4a28 })); h.rotation.x = -Math.PI / 2; h.position.set(b.x + dx, 0.41, b.z + dz); root.add(h); } }
+    if (b.k === 'pebble') addM(root, new THREE.DodecahedronGeometry(0.6, 1), pebM, b.x, (b.y1 - b.y0) * 0.45, b.z, b.x, b.w, (b.y1 - b.y0) * 1.05, b.d);
+  }
+  // giant grass blades all around (you are tiny), the diorama of José and its two giant children
+  { const g = new THREE.PlaneGeometry(1.4, 18, 1, 4); g.translate(0, 9, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) * (1 - y / 19)); p.setZ(i, Math.pow(y / 18, 2) * 3); } g.computeVertexNormals();
+    const blades = treeRing(root, g, lam0({ color: 0x6aaa3a, side: THREE.DoubleSide }), 140, 38, 70, 0.6, 1.4); blades.material.color.setHex(0x6aaa3a); }
+  const pollen = motes(root, 80, 0xfff0b0, [M.W, 0.5, 9, M.D], 0.25, 0.85);
+  await loadProps(['jose/mush', 'jose/maya', 'jose/espen', 'deco/crate_A_big', 'deco/crate_B_big', 'kn/lantern'], P.onProgress);
+  const { put, fit } = putter(root);
+  put('jose/mush', 0, 0, -M.D - 26, 0.075, 0);
+  put('jose/maya', -48, 0, M.D + 34, 0.085, Math.PI + 0.5); put('jose/espen', 48, 0, M.D + 34, 0.085, Math.PI - 0.5);
+  let ci = 0; for (const b of M.BLOCKS) if (b.k === 'crate') fit(ci++ % 2 ? 'deco/crate_B_big' : 'deco/crate_A_big', b);
+  for (const s of [-1, 1]) for (const z of [-18, -6, 6, 18]) put('kn/lantern', s * (sx + 1.1), 0, z, 1.1);
+  return { centre: new THREE.Vector3(0, 8.6, 0), crystal: 0xffb0e0, update(dt, t) { pollen.update(t); } };
+}
+
+/* =================== MAP · FROSTSPIRE =================== */
+async function frostTheme(root, scene, M, P) {
+  scene.background = skyTex([[0, '#020818'], [.5, '#0a1a3a'], [.8, '#1a3a5a'], [1, '#3a5a7a']]);
+  scene.fog = new THREE.Fog(0x1a2e4a, 40, 140);
+  root.add(new THREE.HemisphereLight(0xc8e0ff, 0x2a3a5a, 1.35));
+  const moonL = new THREE.DirectionalLight(0xd8e8ff, 1.2); moonL.position.set(30, 40, -25); root.add(moonL);
+  const aur = new THREE.DirectionalLight(0x7affc8, 0.35); aur.position.set(0, 30, -40); root.add(aur);
+  seed = 97;
+  const T = { snow: groundTex('#e4edf5', 'rgba(205,222,240,.35)', ['#c8d8e8', '#f4f8fc', '#b8cce0'], 500), rock: bricks('#6a7488', '#48526a', 5, 3), cliff: groundTex('#8a9ab0', 'rgba(230,240,255,.5)', ['#6a7a90', '#a8b8cc'], 400), wood: planks('#5a4434') };
+  const mats = { outer: lamb(T.cliff, 0xe0ecff), wall: lamb(T.rock, 0xd8e4f4), stair: lamb(T.rock, 0xe8f0ff), plat: lamb(T.cliff), snowwall: lamb(T.snow), pillar: lamb(T.rock), ruin: lamb(T.rock, 0xc8d4e8), snow: lamb(T.snow) };
+  mergeBlocks(root, M, mats, b => ['outer', 'wall', 'stair', 'plat', 'snowwall', 'pillar', 'ruin', 'snow'].includes(b.k) ? b.k : null, k => k === 'outer' ? 4 : 2);
+  groundPlane(root, M, T.snow, 6, 0xc8d8e8);
+  const sx = teamTrims(root, M, 4.6);
+  // snow caps on walls and ledges
+  const capM = lam0({ color: 0xf4f8ff });
+  for (const b of M.BLOCKS) if (['wall', 'outer', 'plat', 'ruin', 'snowwall'].includes(b.k) && b.y1 > 1) addM(root, new THREE.BoxGeometry(b.w + 0.15, 0.2, b.d + 0.15), capM, b.x, b.y1 + 0.1, b.z);
+  const crysM = new THREE.MeshLambertMaterial({ color: 0x9fe8ff, emissive: 0x2a6a9a, transparent: true, opacity: 0.85 }), iceM = new THREE.MeshLambertMaterial({ color: 0xb8e4ff, emissive: 0x16304a, transparent: true, opacity: 0.8 }), pineM = vcol();
+  const pine = pineGeo(0x4a3424, 0x2a5a42, 0xeaf4ff);
+  const glows = [];
+  for (const b of M.BLOCKS) {
+    if (b.k === 'crystal') { const h = b.y1 - b.y0; const g = new THREE.CylinderGeometry(0, b.w * 0.62, h * 0.25, 6); g.translate(0, h * 0.875, 0); const body = new THREE.CylinderGeometry(b.w * 0.62, b.w * 0.5, h * 0.75, 6); body.translate(0, h * 0.375, 0);
+      addM(root, mergeGeometries([g.toNonIndexed(), body.toNonIndexed()]), crysM, b.x, 0, b.z, rnd()); const s = glowSprite(0x7fdcff, 3.5, 0.45); s.position.set(b.x, h * 0.7, b.z); root.add(s); glows.push(s); }
+    if (b.k === 'ice') addM(root, new THREE.BoxGeometry(b.w, b.y1 - b.y0, b.d), iceM, b.x, (b.y1 + b.y0) / 2, b.z, 0.2);
+    if (b.k === 'pine') addM(root, pine, pineM, b.x, 0, b.z, rnd() * 6, 1.15, 1.25, 1.15);
+    if (b.k === 'crate') addM(root, new THREE.BoxGeometry(b.w, b.y1 - b.y0, b.d), lam0({ map: T.wood }), b.x, (b.y1 + b.y0) / 2, b.z);
+  }
+  // the frozen pond
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(M.ZONE.r + 1.2, 40), new THREE.MeshPhongMaterial({ color: 0xa8d8ff, emissive: 0x0a2a4a, shininess: 90, transparent: true, opacity: 0.9 })); pond.rotation.x = -Math.PI / 2; pond.position.set(M.ZONE.x, 0.02, M.ZONE.z); root.add(pond);
+  treeRing(root, pine, pineM, 90, 42, 95, 1.6, 3);
+  // aurora: two waving ribbons of light
+  const aurT = canvasTex(256, (g, S) => { const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(120,255,200,0)'); gr.addColorStop(.6, 'rgba(120,255,200,.55)'); gr.addColorStop(.85, 'rgba(160,120,255,.35)'); gr.addColorStop(1, 'rgba(160,120,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); });
+  const ribbons = [];
+  for (let i = 0; i < 2; i++) { const g = new THREE.PlaneGeometry(260, 40, 40, 1); const r = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: aurT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); r.position.set(0, 60 + i * 12, -120 + i * 20); r.rotation.x = 0.25; root.add(r); r.userData.base = g.attributes.position.array.slice(); ribbons.push(r); }
+  { const g = new THREE.BufferGeometry(); const p = []; for (let i = 0; i < 600; i++) { const a = rnd() * Math.PI * 2, e = 0.1 + rnd() * 1.3, r = 260; p.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); root.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xe8f0ff, size: 1.1, sizeAttenuation: false, fog: false }))); }
+  const flakes = motes(root, 260, 0xffffff, [M.W + 6, 0, 16, M.D + 6], 0.22, 0.9, false);
+  await loadProps(['kn/lantern'], P.onProgress);
+  const { put } = putter(root);
+  for (const s of [-1, 1]) for (const z of [-18, -6, 6, 18]) { put('kn/lantern', s * (sx + 1.1), 0, z, 1.1); const h = glowSprite(0xffb060, 2.4, 0.5); h.position.set(s * (sx + 1.1), 1.9, z); root.add(h); }
+  return { centre: new THREE.Vector3(0, 7, 0), crystal: 0x9fe8ff,
+    update(dt, t) { flakes.update(t, dt * 1.4); for (const [i, s] of glows.entries()) s.material.opacity = 0.35 + Math.sin(t * 2 + i) * 0.12;
+      for (const [k, r] of ribbons.entries()) { const p = r.geometry.attributes.position, b = r.userData.base; for (let i = 0; i < p.count; i++) { const x = b[i * 3]; p.setZ(i, Math.sin(x * 0.03 + t * 0.4 + k) * 12); p.setY(i, b[i * 3 + 1] + Math.sin(x * 0.05 + t * 0.6) * 3); } p.needsUpdate = true; } } };
+}
+
+const THEMES = { castle: castleTheme, library: libraryTheme, harbor: harborTheme, grove: groveTheme, hollow: hollowTheme, shrine: shrineTheme, mushroom: mushroomTheme, frost: frostTheme };
 
 /* =================== objectives: the hill and the two grimoires =================== */
 function makeObjectives(root, M) {
