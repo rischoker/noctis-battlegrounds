@@ -617,7 +617,7 @@ const PROF=(()=>{try{return Object.assign({xp:0,m:0,w:0,k:0},JSON.parse(localSto
 const saveProf=()=>{try{localStorage.setItem('nbg_profile',JSON.stringify(PROF));}catch(e){}};
 function myMedal(){return medalOf(PROF.xp);}
 function medalUI(){const t=myMedal(),M=MEDALS[t],N=MEDALS[t+1],k=N?(PROF.xp-M.xp)/(N.xp-M.xp):1;
-  $('medal').innerHTML=medalSVG(t,34)+`<span><b>${M.name.toUpperCase()}</b> · ${PROF.xp} XP<i class="xpbar"><u style="width:${(k*100).toFixed(0)}%"></u></i><small>${N?(N.xp-PROF.xp)+' XP to '+N.name:'Highest medal'}</small></span>`;}
+  $('medal').innerHTML=medalSVG(t,42)+`<span><b>${M.name.toUpperCase()}</b> · ${PROF.xp} XP<i class="xpbar"><u style="width:${(k*100).toFixed(0)}%"></u></i><small>${N?(N.xp-PROF.xp)+' XP to '+N.name:'Highest medal'}</small></span>`;}
 // teacher's secret: tap the medal 7 times quickly, then type the code
 {let taps=[];$('medal').addEventListener('pointerup',()=>{const t=Date.now();taps=taps.filter(x=>t-x<3000);taps.push(t);if(taps.length<7)return;taps=[];
   const c=(prompt('Code')||'').toLowerCase().replace(/\s+/g,'');let x=5381;for(const ch of c)x=((x*33)^ch.charCodeAt(0))>>>0;

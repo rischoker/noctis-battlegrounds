@@ -13,15 +13,18 @@ const loadScript=src=>new Promise((r,j)=>{if(document.querySelector(`script[data
 export const MEDALS=[
   {name:'Initiate',xp:0,col:'#7d8894',gem:'#c9d1da'},{name:'Bronze',xp:250,col:'#a8682e',gem:'#f0a868'},
   {name:'Silver',xp:750,col:'#8f9bab',gem:'#f2f6fa'},{name:'Gold',xp:1500,col:'#c9961a',gem:'#ffe27a'},
-  {name:'Platinum',xp:2750,col:'#3fa8a3',gem:'#c8fff8'},{name:'Sapphire',xp:4500,col:'#2a5fd0',gem:'#a8c9ff'},
+  {name:'Platinum',xp:2750,col:'#8f88c8',gem:'#e4e0ff'},{name:'Sapphire',xp:4500,col:'#2a5fd0',gem:'#a8c9ff'},
   {name:'Amethyst',xp:7000,col:'#7a3fd0',gem:'#e6c2ff'},{name:'Mythic',xp:10000,col:'#d8323f',gem:'#ffd36b'}];
 export const medalOf=xp=>{let i=0;MEDALS.forEach((m,k)=>{if(xp>=m.xp)i=k;});return i;};
-// hexagon + gem; higher medals get pips (Gold+) and wings (Sapphire+)
-export function medalSVG(tier,size=22){const M=MEDALS[tier]||MEDALS[0];const pts=[...Array(6)].map((_,i)=>{const a=Math.PI/3*i-Math.PI/2;return (12+10*Math.cos(a)).toFixed(1)+','+(12+10*Math.sin(a)).toFixed(1);}).join(' ');
+// medal emblems (drawn for the game, cut out in img/medals/0..7.webp); the old vector hexagon stays as a fallback
+const MEDAL_URL=i=>new URL('../img/medals/'+i+'.webp',import.meta.url).href;
+const MEDAL_IMG=MEDALS.map((_,i)=>{if(typeof Image==='undefined')return null;const im=new Image();im.decoding='async';im.src=MEDAL_URL(i);return im;});
+export function medalSVG(tier,size=22){const M=MEDALS[tier]||MEDALS[0];return `<img class="medal" src="${MEDAL_URL(MEDALS[tier]?tier:0)}" width="${size}" height="${size}" alt="${M.name} medal" style="object-fit:contain;vertical-align:middle">`;}
+export function medalSVGVector(tier,size=22){const M=MEDALS[tier]||MEDALS[0];const pts=[...Array(6)].map((_,i)=>{const a=Math.PI/3*i-Math.PI/2;return (12+10*Math.cos(a)).toFixed(1)+','+(12+10*Math.sin(a)).toFixed(1);}).join(' ');
   const wings=tier>=5?`<path d="M2 9 L-3 6 L0 12 L-3 18 L2 15Z M22 9 L27 6 L24 12 L27 18 L22 15Z" fill="${M.gem}" opacity=".85"/>`:'';
   const pips=tier>=3?[...Array(Math.min(3,tier-2))].map((_,i)=>`<circle cx="${12+(i-(Math.min(3,tier-2)-1)/2)*4}" cy="19.2" r="1.3" fill="#fff"/>`).join(''):'';
   return `<svg class="medal" width="${size}" height="${size}" viewBox="-4 0 32 24" aria-label="${M.name} medal"><polygon points="${pts}" fill="${M.col}" stroke="#0f1923" stroke-width="1.6"/>${wings}<path d="M12 5.5 L16.5 11 L12 16.5 L7.5 11Z" fill="${M.gem}"/>${pips}</svg>`;}
-export function drawMedal(g,x,y,r,tier){const M=MEDALS[tier]||MEDALS[0];g.save();g.translate(x,y);g.beginPath();for(let i=0;i<6;i++){const a=Math.PI/3*i-Math.PI/2;g[i?'lineTo':'moveTo'](r*Math.cos(a),r*Math.sin(a));}g.closePath();
+export function drawMedal(g,x,y,r,tier){const im=MEDAL_IMG[tier]||MEDAL_IMG[0];if(im&&im.complete&&im.naturalWidth){g.drawImage(im,x-r*1.25,y-r*1.25,r*2.5,r*2.5);return;}const M=MEDALS[tier]||MEDALS[0];g.save();g.translate(x,y);g.beginPath();for(let i=0;i<6;i++){const a=Math.PI/3*i-Math.PI/2;g[i?'lineTo':'moveTo'](r*Math.cos(a),r*Math.sin(a));}g.closePath();
   g.fillStyle=M.col;g.fill();g.lineWidth=r*.16;g.strokeStyle='#0f1923';g.stroke();g.beginPath();g.moveTo(0,-r*.6);g.lineTo(r*.45,-r*.05);g.lineTo(0,r*.5);g.lineTo(-r*.45,-r*.05);g.closePath();g.fillStyle=M.gem;g.fill();g.restore();}
 
 export async function loadKit(opts={},onProg=()=>{}){
