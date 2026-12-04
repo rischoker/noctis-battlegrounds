@@ -107,8 +107,10 @@ body.wiz .hairrow{visibility:hidden}
 /* voice-line speech bubbles */
 #bubbles{position:fixed;inset:0;pointer-events:none;z-index:3}
 .vb{position:absolute;left:0;top:0;font-weight:700;font-size:15px;color:#0f1923;background:#ece8e1;padding:4px 10px;border-radius:12px;white-space:nowrap;transform:translate(-50%,-100%);animation:vbIn .25s ease both;box-shadow:0 4px 14px #0006}
-.vb:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#ece8e1;border-bottom:0}
-.vb.me{left:50%!important;top:auto!important;bottom:118px;transform:translateX(-50%)!important;background:#ffcf6b}.vb.me:after{border-top-color:#ffcf6b}
+.vb{transform:translate(0,-100%)}.vb.fl{transform:translate(-100%,-100%)}
+.vb .tl{position:absolute;left:14px;top:calc(100% - 2px);width:14px;height:20px;background:inherit;clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:50% 0}.vb.fl .tl{left:auto;right:14px}
+.vb.me .tl{display:none}.vb.me:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#ffcf6b;border-bottom:0}
+.vb.me{left:50%!important;top:auto!important;bottom:118px;transform:translateX(-50%)!important;background:#ffcf6b}
 @keyframes vbIn{from{opacity:0;margin-top:8px}to{opacity:1;margin-top:0}}
 #protTag{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-family:var(--head);font-size:20px;letter-spacing:.08em;color:#2ee6d6;background:#0f1923b0;padding:3px 12px;border:1px solid #2ee6d680}
 #hitm{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;opacity:0;transition:opacity .2s;border:2px solid #fff;transform:rotate(45deg);border-radius:2px}
@@ -636,15 +638,24 @@ async function playVL(o,k,v,at){const a=ac();const b=await vlBuf(o,k);if(!a||!b)
   if(at&&a.createStereoPanner&&S.pos){let ang=Math.atan2(at[0]-S.pos.x,at[1]-S.pos.z)-S.yaw;ang=Math.atan2(Math.sin(ang),Math.cos(ang));const p=a.createStereoPanner();p.pan.value=clamp(-Math.sin(ang),-1,1)*.7;g.connect(p);out=p;}
   out.connect(bus('voice'));s.start();}
 const BUB=[];
-function bubble(n,txt){const el=document.createElement('div');el.className='vb'+(n===S.n?' me':'');el.textContent=txt;$('bubbles').appendChild(el);const b={n,el,t:performance.now()};BUB.push(b);
+function bubble(n,txt){const el=document.createElement('div');el.className='vb'+(n===S.n?' me':'');el.textContent=txt;el.appendChild(document.createElement('i')).className='tl';$('bubbles').appendChild(el);const b={n,el,t:performance.now()};BUB.push(b);
   setTimeout(()=>{el.remove();BUB.splice(BUB.indexOf(b),1);},2600);}
 const _bv=new THREE.Vector3();
+const _bm=new THREE.Vector3();
+// the bubble sits up and to the side of the head; its tail is stretched and turned so it ends at the wizard's mouth
 function placeBubbles(){for(const b of BUB){if(b.n===S.n)continue;const e=ENT.get(b.n);if(!e||!e.g.visible){b.el.style.display='none';continue;}
-  _bv.copy(e.g.position);_bv.y+=2.6;_bv.project(camera);if(_bv.z>1){b.el.style.display='none';continue;}b.el.style.display='';b.el.style.left=((_bv.x*.5+.5)*innerWidth)+'px';b.el.style.top=((-_bv.y*.5+.5)*innerHeight)+'px';}}
+  _bv.copy(e.g.position);_bv.y+=2.5;_bv.project(camera);_bm.copy(e.g.position);_bm.y+=(e.crouch?1.05:1.42);_bm.project(camera);if(_bv.z>1){b.el.style.display='none';continue;}
+  const tx=(_bv.x*.5+.5)*innerWidth,ty=(-_bv.y*.5+.5)*innerHeight,mx=(_bm.x*.5+.5)*innerWidth,my=(-_bm.y*.5+.5)*innerHeight,flip=tx>innerWidth*.68,off=Math.max(10,(my-ty)*.6);
+  const bx=flip?tx-off:tx+off,by=ty;b.el.style.display='';b.el.classList.toggle('fl',flip);b.el.style.left=bx+'px';b.el.style.top=by+'px';
+  const ax=flip?bx-21:bx+21,ay=by-2,dx=mx-ax,dy=my-ay,L=Math.max(8,Math.hypot(dx,dy)-6),tl=b.el.firstElementChild.nextElementSibling||b.el.querySelector('.tl');
+  if(tl){tl.style.height=L+'px';tl.style.transform=`rotate(${Math.atan2(-dx,dy)}rad)`;}}}
 socket.on('vl',d=>{if(d.e&&d.n!==S.n)return;const txt=VLTXT[d.k];if(!txt)return;
   if(d.n===S.n){playVL(d.o,d.k,.85);bubble(d.n,txt);return;}
   const e=ENT.get(d.n);if(!e||!S.pos)return;const dist=Math.hypot(e.x-S.pos.x,e.z-S.pos.z);if(dist>30)return;
+  // enemies: only their kill and streak taunts are heard, and never with a bubble (it would give away where they are)
+  if(foe(e)){if(!VL_TAUNT.has(d.k))return;playVL(d.o,d.k,.6*Math.pow(1-dist/30,1.2),[e.x,e.z]);return;}
   playVL(d.o,d.k,.75*Math.pow(1-dist/30,1.2),[e.x,e.z]);bubble(d.n,txt);});
+const VL_TAUNT=new Set(['gotone','onfire','whosnext']);
 function updateLobbyUI(){$('teamName').textContent=S.mode==='ffa'?'NO ORDERS · EVERY WIZARD FOR HIMSELF':TEAM[S.team].name;$('myname').textContent=S.name.toUpperCase();$('robeName').textContent=SKINS[S.skin].name+' · '+SKINS[S.skin].spellName;medalUI();
   $('lobbyMsg').textContent=S.ready?'Ready! The host starts when everyone is ready.':'Pick your wizard, then press READY.';
   const L=S.look;$('pkO').textContent=VOICES[L.o|0];$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));[...$('skinCols').children].forEach((el,i)=>el.classList.toggle('on',i===(L.st|0)));}
@@ -707,10 +718,38 @@ function padPoll(dt){const list=navigator.getGamepads?navigator.getGamepads():[]
   const rx=padDead(g.axes[rxI]||0),ry=padDead(g.axes[ryI]||0);
   if((rx||ry)&&S.phase==='match'){const k=AST.fric;S.yawT=(S.yawT??S.yaw)-Math.sign(rx)*rx*rx*3.1*k*dt;S.pitchT=clamp((S.pitchT??S.pitch)+Math.sign(ry)*ry*ry*1.7*k*dt,PITCH_MIN,PITCH_MAX);AST.lookT=performance.now()/1000;}
   PAD.fire=[2,3,4,5,6,7].some(B);
+  if(S.phase==='match'&&NAV.el){NAV.el=null;navShow();}
   if(S.phase==='match'){if(PAD.fire)tryCast();if(edge(0))doJump();
     if(edge(1)){S.crouchToggle=!S.crouchToggle;$('crouchB').classList.toggle('on',S.crouchToggle);}}
-  else if(S.phase==='lobby'&&(edge(0)||edge(9))&&$('readyBtn').offsetParent)$('readyBtn').click();
+  else padMenu(g,B,edge,mx,mz,dt);
   PAD.prev=g.buttons.map((b,i)=>B(i));}
+// menus with the controller: a glowing ring jumps between buttons (stick / d-pad), A presses, START = READY, LB/RB change the robe
+const NAV={el:null,dir:'',hold:0};
+const vis=el=>!!el&&el.isConnected&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
+function navItems(){const scr=['join','lobby','end'].map($).find(x=>x&&!x.classList.contains('hidden'));const out=[];
+  const add=el=>{if(!vis(el))return;const r=el.getBoundingClientRect();if(r.width<4||r.height<4||r.bottom<0||r.top>innerHeight+400)return;out.push(el);};
+  if(scr)scr.querySelectorAll('button,a.btn,input,[data-lk],#hairCols>*,#skinCols>*,.chip,.step').forEach(add);
+  for(const id of ['readyBtn2','volBtn'])add($(id));
+  return [...new Set(out)];}
+function navRing(){let r=$('navRing');if(!r){r=document.createElement('div');r.id='navRing';r.style.cssText='position:fixed;z-index:120;pointer-events:none;border:3px solid #4ee6c8;border-radius:8px;box-shadow:0 0 16px #4ee6c8cc,inset 0 0 10px #4ee6c855;transition:all .12s ease-out;display:none';document.body.appendChild(r);}return r;}
+function navShow(){const r=navRing();const el=NAV.el;if(!el||!el.isConnected||!vis(el)||S.phase==='match'){r.style.display='none';return;}
+  const b=el.getBoundingClientRect();Object.assign(r.style,{display:'block',left:(b.left-5)+'px',top:(b.top-5)+'px',width:(b.width+10)+'px',height:(b.height+10)+'px'});}
+function navMove(dx,dy){const items=navItems();if(!items.length)return;
+  if(!NAV.el||!items.includes(NAV.el)){NAV.el=items.find(e=>e.id==='readyBtn'||e.id==='joinBtn')||items[0];return;}
+  const a=NAV.el.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2;let best=null,bs=1e9;
+  for(const el of items){if(el===NAV.el)continue;const b=el.getBoundingClientRect(),bx=b.left+b.width/2,by=b.top+b.height/2,ox=bx-ax,oy=by-ay;
+    const along=ox*dx+oy*dy,side=Math.abs(ox*dy-oy*dx);if(along<6)continue;const sc=along+side*2.2;if(sc<bs){bs=sc;best=el;}}
+  if(best){NAV.el=best;best.scrollIntoView({block:'nearest',behavior:'smooth'});}}
+function padMenu(g,B,edge,mx,mz,dt){
+  if(edge(9)&&S.phase==='lobby'&&vis($('readyBtn'))){$('readyBtn').click();return;}
+  if(S.phase==='lobby'){if(edge(4))$('prev').click();if(edge(5))$('next').click();}
+  if(g.mapping==='standard'){if(B(12))mz=1;if(B(13))mz=-1;if(B(14))mx=-1;if(B(15))mx=1;}
+  const d=Math.abs(mx)>.5||Math.abs(mz)>.5?(Math.abs(mx)>Math.abs(mz)?(mx>0?'R':'L'):(mz>0?'U':'D')):'';
+  if(d&&d!==NAV.dir){NAV.hold=.38;navMove(...{R:[1,0],L:[-1,0],U:[0,-1],D:[0,1]}[d]);}
+  else if(d&&(NAV.hold-=dt)<0){NAV.hold=.14;navMove(...{R:[1,0],L:[-1,0],U:[0,-1],D:[0,1]}[d]);}
+  NAV.dir=d;
+  if(edge(0)){if(!NAV.el||!vis(NAV.el))navMove(0,0);else if(NAV.el.tagName==='INPUT')NAV.el.focus();else NAV.el.click();}
+  navShow();}
 // desktop testing: WASD + mouse (click to lock pointer), left click casts, Space jumps
 addEventListener('keydown',e=>{IN.keys[e.code]=true;if(e.code==='KeyH')S.showHB=!S.showHB;if(e.code==='Space'&&S.phase==='match'){e.preventDefault();doJump();}});addEventListener('keyup',e=>IN.keys[e.code]=false);
 ctrl.addEventListener('mousedown',e=>{if(e.button===0){if(document.pointerLockElement!==ctrl){ctrl.requestPointerLock&&ctrl.requestPointerLock();}IN.fire=true;tryCast();}});
