@@ -23,6 +23,7 @@ Shooter de magos en tercera persona para clase. Cada celular muestra el juego en
 - **Mapas:** Noctis Castle (atardecer), Arcane Library (estantes, mezzanines, velas flotantes) y Night Harbor (muelles, canal que frena, barco central, torres de vigía).
 - **Inicio de partida:** presentación estilo COD Mobile en el proyector (cada orden posando, VS, modo y mapa, cuenta 3-2-1). **Final:** los ganadores posan alrededor de Noctis, el MVP flota bajo un foco, confeti; luego tabla, MVP, Play of the game y retroalimentación.
 - **Controles del celular:** joystick a la izquierda, deslizar a la derecha para girar, **CAST**, **JUMP**, **CROUCH**. En PC: WASD, clic para disparar, Espacio salta, C agacha, H muestra hitboxes.
+- **Mandos (Gamepad API, Android / PC / Mac, requiere HTTPS):** stick izquierdo o cruceta mueve, stick derecho apunta, gatillos/bumpers/X/Y lanzan, A salta, B agacha; en el lobby A o START marcan READY. En iPhone solo funcionan mandos compatibles con iOS (Xbox, PlayStation, MFi).
 - **Puntería:** sin recoil (el hechizo va exactamente a la mira; solo en el aire se abre un poco). En celular hay *aim assist* suave: si un enemigo está cerca de la mira y te mueves, giras o disparas, la vista gira un poco hacia él y la cámara se frena sobre él. Nunca dispara ni corrige el tiro por ti. En PC con mouse no hay asistencia.
 - **Rachas (voz de Noctis):** Double / Triple / Ultra Kill / Rampage (cadena de bajas con menos de 10 s entre cada una) y Killing Spree (5 sin morir) / Godlike (8 sin morir).
 

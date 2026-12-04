@@ -699,6 +699,32 @@ ctrl.addEventListener('touchmove',e=>{for(const t of e.changedTouches){
     else if(t.identifier===IN.lookId||t.identifier===IN.fireId){look(t.clientX-IN.lx,t.clientY-IN.ly);IN.lx=t.clientX;IN.ly=t.clientY;}}e.preventDefault();},{passive:false});
 const tend=e=>{for(const t of e.changedTouches){if(t.identifier===IN.stickId){IN.stickId=null;IN.mx=IN.mz=0;stick.style.display='none';}if(t.identifier===IN.lookId)IN.lookId=null;if(t.identifier===IN.fireId){IN.fireId=null;IN.fire=false;}}};
 ctrl.addEventListener('touchend',tend);ctrl.addEventListener('touchcancel',tend);
+// game controllers (Gamepad API: Xbox / PlayStation / iPega / 8BitDo… on Android, PC and Mac)
+// left stick or d-pad: move · right stick: aim · RT/RB/LT/LB, X or Y: cast · A: jump · B: crouch · A or START in the lobby: READY
+const PAD={on:false,id:'',mx:0,mz:0,fire:false,prev:[],rest:null,note:0};
+const padDead=v=>Math.abs(v)<.18?0:Math.sign(v)*(Math.abs(v)-.18)/.82;
+function padNote(txt){let el=$('padNote');if(!el){el=document.createElement('div');el.id='padNote';el.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:99;background:#0f1923e6;color:#ece8e1;border-bottom:3px solid #4ee6c8;padding:6px 14px;font:700 17px "Barlow Condensed",sans-serif;letter-spacing:.05em;pointer-events:none;transition:opacity .4s';document.body.appendChild(el);}
+  el.textContent=txt;el.style.opacity=1;clearTimeout(PAD.note);PAD.note=setTimeout(()=>el.style.opacity=0,2600);}
+addEventListener('gamepadconnected',e=>{PAD.rest=null;padNote('🎮 CONTROLLER CONNECTED');});
+addEventListener('gamepaddisconnected',()=>{PAD.on=false;PAD.mx=PAD.mz=0;PAD.fire=false;padNote('🎮 CONTROLLER DISCONNECTED');});
+function padPoll(dt){const list=navigator.getGamepads?navigator.getGamepads():[];let g=null;for(const p of list)if(p&&p.connected&&(p.axes.length||p.buttons.length)){g=p;break;}
+  if(!g){PAD.on=false;PAD.mx=PAD.mz=0;PAD.fire=false;return;}
+  if(!PAD.on){PAD.on=true;PAD.id=g.id;}
+  const B=i=>{const b=g.buttons[i];return !!b&&(b.pressed||b.value>.5);},edge=i=>B(i)&&!PAD.prev[i];
+  // right stick: standard layout uses axes 2/3; other layouts: the first two extra axes that rest near 0 (triggers rest at -1)
+  if(!PAD.rest)PAD.rest=g.axes.map(v=>v);
+  let rxI=2,ryI=3;if(g.mapping!=='standard'){const c=[];for(let i=2;i<g.axes.length;i++)if(Math.abs(PAD.rest[i]??0)<.5)c.push(i);if(c.length>=2){rxI=c[0];ryI=c[1];}}
+  let mx=padDead(g.axes[0]||0),mz=-padDead(g.axes[1]||0);
+  if(g.mapping==='standard'){if(B(12))mz=1;if(B(13))mz=-1;if(B(14))mx=-1;if(B(15))mx=1;}
+  else if(g.axes.length>=8&&Math.abs(PAD.rest[6]??0)<.5){const hx=g.axes[6],hy=g.axes[7];if(Math.abs(hx)>.5)mx=Math.sign(hx);if(Math.abs(hy)>.5)mz=-Math.sign(hy);}   // d-pad reported as a hat
+  PAD.mx=mx;PAD.mz=mz;
+  const rx=padDead(g.axes[rxI]||0),ry=padDead(g.axes[ryI]||0);
+  if((rx||ry)&&S.phase==='match'){const k=AST.fric;S.yawT=(S.yawT??S.yaw)-Math.sign(rx)*rx*rx*3.1*k*dt;S.pitchT=clamp((S.pitchT??S.pitch)+Math.sign(ry)*ry*ry*1.7*k*dt,PITCH_MIN,PITCH_MAX);AST.lookT=performance.now()/1000;}
+  PAD.fire=[2,3,4,5,6,7].some(B);
+  if(S.phase==='match'){if(PAD.fire)tryCast();if(edge(0))doJump();
+    if(edge(1)){S.crouchToggle=!S.crouchToggle;$('crouchB').classList.toggle('on',S.crouchToggle);}}
+  else if(S.phase==='lobby'&&(edge(0)||edge(9))&&$('readyBtn').offsetParent)$('readyBtn').click();
+  PAD.prev=g.buttons.map((b,i)=>B(i));}
 // desktop testing: WASD + mouse (click to lock pointer), left click casts, Space jumps
 addEventListener('keydown',e=>{IN.keys[e.code]=true;if(e.code==='KeyH')S.showHB=!S.showHB;if(e.code==='Space'&&S.phase==='match'){e.preventDefault();doJump();}});addEventListener('keyup',e=>IN.keys[e.code]=false);
 ctrl.addEventListener('mousedown',e=>{IN.mouseDown=true;if(e.button===0){if(document.pointerLockElement!==ctrl){try{const p=ctrl.requestPointerLock&&ctrl.requestPointerLock();p&&p.catch&&p.catch(()=>{});}catch(err){}}IN.fire=true;tryCast();}});
@@ -728,7 +754,7 @@ function aimAssist(dt,now){AST.fric=1;if(FINE||!S.alive||!S.live)return;
   const dx=e.x-cx,dz=e.z-cz,d=Math.hypot(dx,dz);let err=Math.atan2(dx,dz)-cy;err=Math.atan2(Math.sin(err),Math.cos(err));const lim=.07+1.1/d;const near=Math.max(0,1-Math.abs(err)/lim);
   AST.fric=1-.45*near;   // slow the look down over the target
   // turn toward him only while the player is doing something (moving, looking or casting)
-  const active=S.moving||IN.fire||now-AST.lookT<.25;AST.k+=((active?1:0)-AST.k)*Math.min(1,dt*6);
+  const active=S.moving||IN.fire||PAD.fire||now-AST.lookT<.25;AST.k+=((active?1:0)-AST.k)*Math.min(1,dt*6);
   if(AST.k>.01&&near>0)S.yawT=(S.yawT??S.yaw)+err*(1-Math.exp(-dt*3.2))*Math.min(1,near*1.6)*AST.k;}
 function tryCast(){if(!S.alive||S.phase!=='match'||!S.live)return;const t=performance.now()/1000;if(t<S.cdBolt)return;S.cdBolt=t+(S.rules?S.rules.bolt.cd:.33);
   const aim=aimPoint();let P=aim.p;
@@ -747,7 +773,7 @@ function doJump(){if(!S.alive||S.phase!=='match'||!S.live||!S.pos.onGround)retur
 function camRayT(x0,z0,x1,z1,h){const hy=S.y+1.6,dx=x1-x0,dy=h-hy,dz=z1-z0,L=Math.hypot(dx,dy,dz)||1;return Math.max(0,(A.ray3(x0,hy,z0,dx/L,dy/L,dz/L,L)-.35)/L);}
 /* ---------- main loop ---------- */
 const clock=new THREE.Clock();let fpsAcc=0,fpsN=0,lowT=0;const camPos=V(),camLook=V();let lobbyRot=0;
-function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDelta());const now=performance.now()/1000;
+function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDelta());const now=performance.now()/1000;padPoll(dt);
   // adaptive resolution for weaker phones
   fpsAcc+=dt;fpsN++;if(fpsAcc>2){const fps=fpsN/fpsAcc;if(fps<38&&quality>.85){quality=Math.max(.85,quality-.15);renderer.setPixelRatio(quality);resize();}fpsAcc=0;fpsN=0;}
   if(S.phase==='lobby'||S.phase==='join'||S.phase==='end'){lobbyRot+=dt*.5;if(lobbyWiz){lobbyWiz.root.rotation.y=Math.sin(lobbyRot)*.6;lobbyWiz.update(dt);}
@@ -758,7 +784,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
   // ease the view toward the look target
   {const k=1-Math.exp(-dt*20);if(S.yawT!=null){let d=S.yawT-S.yaw;S.yaw+=d*k;}if(S.pitchT!=null)S.pitch+=(S.pitchT-S.pitch)*k;}
   // local movement (prediction)
-  if(S.alive&&S.phase==='match'&&S.live){let mx=IN.mx,mz=IN.mz;if(IN.keys.KeyW)mz=1;if(IN.keys.KeyS)mz=-1;if(IN.keys.KeyA)mx=-1;if(IN.keys.KeyD)mx=1;
+  if(S.alive&&S.phase==='match'&&S.live){let mx=IN.mx,mz=IN.mz;if(PAD.mx||PAD.mz){mx=PAD.mx;mz=PAD.mz;}if(IN.keys.KeyW)mz=1;if(IN.keys.KeyS)mz=-1;if(IN.keys.KeyA)mx=-1;if(IN.keys.KeyD)mx=1;
     S.crouch=!!(IN.keys.KeyC||IN.keys.ControlLeft||S.crouchToggle)&&S.pos.onGround;
     const L=Math.hypot(mx,mz);S.moving=L>.15;if(L>1){mx/=L;mz/=L;}
     if(S.moving){const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw);const sp=(S.rules?S.rules.speed:6.2)*(S.crouch?(S.rules&&S.rules.crouchSpeed||.5):1)*A.slowAt(S.pos)*dt;const vx=fx*mz-fz*mx,vz=fz*mz+fx*mx;S.moveYaw=Math.atan2(vx,vz);S.mvx=vx*sp;S.mvz=vz*sp;}else{S.mvx=S.mvz=0;}
