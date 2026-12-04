@@ -436,10 +436,13 @@ await setMap('castle');
 
 // allies: name + health, seen through walls. Enemies: name only, and only while you can actually see them (no health bar, no wallhack)
 const BUBG=new THREE.SphereGeometry(1,24,16);
-function nameTag(name,col,ally,medal=0){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:!ally}));sp.scale.set(2.2,.55,1);sp.renderOrder=10;
-  let last=-1;sp.userData.draw=hp=>{hp=ally?Math.round(hp):100;if(hp===last)return;last=hp;g.clearRect(0,0,256,64);g.font='700 30px "Barlow Condensed",sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0f1923';g.strokeText(name.toUpperCase(),128,30);g.fillStyle=col;g.fillText(name.toUpperCase(),128,30);if(medal)drawMedal(g,128-Math.min(118,g.measureText(name.toUpperCase()).width/2+16),20,11,medal);
-    if(ally){g.fillStyle='#0f1923aa';g.fillRect(48,42,160,10);g.fillStyle=col;g.fillRect(50,44,156*clamp(hp/100,0,1),6);}t.needsUpdate=true;};sp.userData.draw(100);return sp;}
+function nameTag(name,col,ally,medal=0){const c=document.createElement('canvas');c.width=256;c.height=88;const g=c.getContext('2d');
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:!ally}));sp.scale.set(2.2,.756,1);sp.center.set(.5,.36);sp.renderOrder=10;
+  const MD=MEDALS[medal]||MEDALS[0];
+  let last=-1;sp.userData.draw=hp=>{hp=ally?Math.round(hp):100;if(hp===last)return;last=hp;g.clearRect(0,0,256,88);g.textAlign='center';g.lineWidth=5;g.strokeStyle='#0f1923';
+    if(medal){g.font='700 24px "Bebas Neue","Barlow Condensed",sans-serif';const tt=MD.name.toUpperCase().split('').join(String.fromCharCode(8202)),tw=g.measureText(tt).width+20;g.fillStyle='#0f1923d9';g.beginPath();g.roundRect(128-tw/2,3,tw,26,13);g.fill();g.strokeStyle=MD.col;g.lineWidth=2;g.stroke();g.shadowColor=MD.gem;g.shadowBlur=8;g.fillStyle=MD.gem;g.fillText(tt,128,24);g.shadowBlur=0;}
+    g.font='700 30px "Barlow Condensed",sans-serif';g.strokeText(name.toUpperCase(),128,54);g.fillStyle=col;g.fillText(name.toUpperCase(),128,54);if(medal)drawMedal(g,128-Math.min(114,g.measureText(name.toUpperCase()).width/2+20),43,15,medal);
+    if(ally){g.fillStyle='#0f1923aa';g.fillRect(48,66,160,10);g.fillStyle=col;g.fillRect(50,68,156*clamp(hp/100,0,1),6);}t.needsUpdate=true;};sp.userData.draw(100);return sp;}
 function ensureEnt(info){let e=ENT.get(info.n);
   const lk=JSON.stringify(info.look||{});if(e&&(e.skin!==info.skin||e.team!==info.team||e.lk!==lk||e.allyOf!==allyKey()||(e.medal|0)!==(info.medal|0))){scene.remove(e.g);ENT.delete(info.n);e=null;}
   if(e){e.name=info.name;return e;}
