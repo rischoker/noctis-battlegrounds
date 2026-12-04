@@ -108,6 +108,16 @@ body.end #table{font-size:18px;min-width:0;width:42vw}body.end #table td{padding
 #endActions{position:absolute;bottom:24px;left:0;right:0;display:flex;justify-content:center;gap:12px}
 /* Play of the Match */
 #potm{position:fixed;inset:0;z-index:7;pointer-events:none}
+/* end-of-match outro: a white flash, the title slams in, the screen goes dark, then the Play of the Match */
+#outro{position:fixed;inset:0;z-index:9;pointer-events:none;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center}
+#outro.on{display:flex}#outro .fl{position:absolute;inset:0;background:#fff;animation:oFlash .7s ease-out forwards}
+#outro .dk{position:absolute;inset:0;background:radial-gradient(ellipse at center,#0f192366 0%,#0f1923ee 75%);opacity:0;animation:oDark 3.6s ease-in forwards}
+#outro b{position:relative;font-family:var(--head);font-size:clamp(70px,11vw,150px);letter-spacing:.06em;line-height:.9;color:#ece8e1;text-shadow:0 6px 0 #0f1923,0 0 40px #ffffff66;animation:oSlam .55s cubic-bezier(.2,1.6,.4,1) .15s both}
+#outro small{position:relative;display:block;margin-top:14px;font-family:var(--head);font-size:clamp(26px,3.2vw,44px);letter-spacing:.14em;animation:oUp .5s ease-out .6s both}
+#outro i{position:relative;display:block;width:0;height:4px;margin:14px auto 0;animation:oLine .6s ease-out .5s forwards}
+@keyframes oFlash{0%{opacity:.95}100%{opacity:0}}@keyframes oDark{0%{opacity:0}55%{opacity:.6}100%{opacity:1}}
+@keyframes oSlam{0%{transform:scale(2.6);opacity:0;filter:blur(8px)}100%{transform:scale(1);opacity:1;filter:none}}@keyframes oUp{0%{transform:translateY(20px);opacity:0}100%{transform:none;opacity:1}}@keyframes oLine{to{width:min(560px,50vw)}}
+body.outro #map{filter:saturate(.25) brightness(.8);transition:filter 1.2s}
 #potm .bar{position:absolute;left:0;right:0;height:9vh;background:#05080c}#potm .bar.t{top:0}#potm .bar.b{bottom:0}
 #potmCard{position:absolute;left:4vw;bottom:13vh;display:flex;flex-direction:column;gap:2px;animation:slideIn .6s ease both}
 #potmCard small{font-family:var(--head);font-size:30px;letter-spacing:.18em;color:#ffcf6b}
@@ -205,6 +215,7 @@ window.__BOOT=(async()=>{try{
   <div id="actions"><button class="btn ghost small" id="balance">BALANCE</button><button class="btn ghost small" id="shuffle">SHUFFLE</button><button class="btn" id="startBtn">START MATCH</button></div>
 </div>
 
+<div id="outro"><div class="fl"></div><div class="dk"></div><b id="outroT">MATCH OVER</b><i id="outroL"></i><small id="outroS"></small></div>
 <div id="potm" class="hidden"><div class="bar t"></div><div class="bar b"></div><div id="potmCard"><small>PLAY OF THE MATCH</small><b id="potmName"></b></div><div id="potmFeed"></div></div>
 <div id="intro" class="hidden"><div class="slashbar" id="slash"></div><div id="introBan"></div><div id="vs"></div></div>
 
@@ -460,6 +471,14 @@ socket.on('phase',d=>{if(d.rules)H.rules=d.rules;if(d.cfg)applyCfg(d.cfg);
   if(d.phase==='match'){H.phase='match';showMatch();}});
 socket.on('s',d=>{H.left=d.l;H.obj=d.m||{};if(H.obj.sc)H.score=H.obj.sc;annCheck();const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.prot=!!(f&8);s.t=t;if(k!=null)s.k=k;}});
 const SHOTS=new Map();const MARKS=[];
+// ultimates on the tactical map: a coloured blast ring (meteor, comets, nova, growth) or a thick line (beam, chain) and the spell's name
+const UFX=[],ULTN=['WILD GROWTH','METEOR','ARCANE BEAM','FROST NOVA','STORM CHAIN','COMET RAIN'];
+socket.on('ult',d=>{const t=performance.now(),c=SKC[d.s]||'#fff';
+  if(d.k==='arcane')UFX.push({t,c,life:.9,line:[[d.x0,d.z0],[d.x1,d.z1]],w:9});
+  else if(d.k==='lightning')UFX.push({t,c,life:1,line:(d.chain||[]).map(p=>[p[0],p[2]]),w:4});
+  else UFX.push({t,c,life:d.k==='fire'?(d.delay||1):d.k==='star'?2.3:1.1,x:d.x,z:d.z,r:d.r||(d.k==='star'?4.4:5.2),warn:d.k==='fire'||d.k==='star'});
+  UFX.push({t,c,life:2,x:d.x0,z:d.z0,txt:ULTN[d.s]||'ULTIMATE'});});
+socket.on('ulth',d=>{UFX.push({t:performance.now(),c:SKC[d.s]||'#fff',life:.7,x:d.x,z:d.z,r:d.r||3,boom:1});});
 socket.on('shot',d=>{SHOTS.set(Math.random(),{x0:d.x0,z0:d.z0,x1:d.x1,z1:d.z1,s:d.s,t:performance.now()});MARKS.push({x:d.x1,z:d.z1,t:performance.now(),hit:!!d.h,c:d.hd?'#ffcf6b':'#fff'});});
 const pcol=p=>p?(H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color):'#fff';
 let calloutBusy=0;
@@ -505,7 +524,7 @@ document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{const t=b.data
 $('shuffle').onclick=()=>socket.emit('host:shuffle');$('balance').onclick=()=>socket.emit('host:balance');$('startBtn').onclick=()=>{ac();socket.emit('host:start');};
 $('endNow').onclick=()=>socket.emit('host:end');$('again').onclick=()=>socket.emit('host:start');$('toLobby').onclick=()=>socket.emit('host:lobby');
 function resetStage(){spot.visible=false;conf.visible=false;cat.root.position.set(0,0,0);for(const e of STAGE.values()){e.g.visible=true;e.w.pose&&e.w.pose(null);e.w.root.traverse(o=>{if(o.material&&o.material.color&&o.userData.dim){o.material.color.copy(o.userData.dim);delete o.userData.dim;}});}}
-function toLobby(){setTimeout(safeReload,300);music('lobby');document.body.classList.remove('introing');document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
+function toLobby(){setTimeout(safeReload,300);$('outro').classList.remove('on');document.body.classList.remove('outro');music('lobby');document.body.classList.remove('introing');document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
 
 /* ---------- intro: COD-style line-up (7 s) ---------- */
 const CAM={mode:'lobby',t:0,pos:V(0,2.6,13.5),look:V(0,1.3,0)};
@@ -563,6 +582,11 @@ function drawMap(now){const g=mg;g.clearRect(0,0,map.width,map.height);
   // spells in flight
   for(const [i,s] of SHOTS){const age=(now-s.t)/1000;if(age>.35){SHOTS.delete(i);continue;}
     g.strokeStyle=SKC[s.s]||'#fff';g.globalAlpha=1-age/.35;g.lineWidth=3;g.beginPath();g.moveTo(mx(s.x0),mz(s.z0));g.lineTo(mx(s.x1),mz(s.z1));g.stroke();g.globalAlpha=1;}
+  for(let i=UFX.length-1;i>=0;i--){const u=UFX[i],age=(now-u.t)/1000;if(age>u.life){UFX.splice(i,1);continue;}const k=age/u.life;g.save();g.strokeStyle=g.fillStyle=u.c;
+    if(u.line){g.globalAlpha=1-k;g.lineWidth=u.w;g.shadowColor=u.c;g.shadowBlur=14;g.beginPath();u.line.forEach(([x,z],j)=>g[j?'lineTo':'moveTo'](mx(x),mz(z)));g.stroke();}
+    else if(u.txt){g.globalAlpha=Math.min(1,(1-k)*2);g.font=`700 ${Math.max(16,MS*1.3)|0}px "Bebas Neue",sans-serif`;g.textAlign='center';g.lineWidth=4;g.strokeStyle='#0f1923';g.strokeText(u.txt,mx(u.x),mz(u.z)-3.4*MS);g.fillText(u.txt,mx(u.x),mz(u.z)-3.4*MS);}
+    else{const R=u.r*MS*(u.boom?(.4+k*.8):1);g.globalAlpha=u.boom?1-k:.35+Math.sin(age*20)*.2;g.lineWidth=u.boom?5:3;g.beginPath();g.arc(mx(u.x),mz(u.z),R,0,7);g.stroke();if(u.warn||u.boom){g.globalAlpha*=.3;g.fill();}}
+    g.restore();}
   for(let i=MARKS.length-1;i>=0;i--){const m=MARKS[i];const age=(now-m.t)/1000;const life=m.kill?2:.4;if(age>life){MARKS.splice(i,1);continue;}
     if(m.kill){g.strokeStyle=m.c;g.globalAlpha=1-age/life;g.lineWidth=4;const r=(.6+age*2)*MS;g.beginPath();g.moveTo(mx(m.x)-r,mz(m.z)-r);g.lineTo(mx(m.x)+r,mz(m.z)+r);g.moveTo(mx(m.x)+r,mz(m.z)-r);g.lineTo(mx(m.x)-r,mz(m.z)+r);g.stroke();g.globalAlpha=1;}
     else{g.fillStyle=m.hit?m.c:'#ffffff66';g.beginPath();g.arc(mx(m.x),mz(m.z),(.3+age*2)*MS,0,7);g.fill();}}
@@ -594,7 +618,12 @@ function fbLine(s){const f=[];
   return f.length?f.join(' '):'Keep practising movement and cover.';}
 function onEnd(r){
   // the replay comes first (only for a match that just ended, not when the projector reopens on the results)
-  if(H.potm&&H.potm.id===r.id&&H.phase==='match'&&!r._rp){r._rp=1;H.phase='replay';H.result=r;document.body.classList.remove('match');show('bigCount',false);runReplay(H.potm).then(()=>{if(H.phase==='replay'){H.phase='match';onEnd(r);}});return;}
+  if(H.potm&&H.potm.id===r.id&&H.phase==='match'&&!r._rp){r._rp=1;H.phase='replay';H.result=r;show('bigCount',false);
+    // outro first (3.4 s): the map freezes grey, "MATCH OVER" slams in with the winner, the screen fades to dark; then the replay
+    const ffa=r.mode==='ffa',w=ffa?r.stats.find(s=>s.n===r.winner):null,col=r.win==='draw'?'#ece8e1':ffa?'#ffcf6b':TEAM[r.win].color;
+    $('outroT').textContent=r.timeUp?'TIME UP':'MATCH OVER';$('outroS').textContent=r.win==='draw'?'DRAW':ffa?(w?w.name.toUpperCase()+' WINS':''):TEAM[r.win].name+' WINS';$('outroS').style.color=col;$('outroL').style.background=col;
+    const o=$('outro');o.classList.remove('on');void o.offsetWidth;o.classList.add('on');document.body.classList.add('outro');r._said=fem(r.timeUp?'timeup':'matchover')||1;SFX.win();music(null);
+    setTimeout(()=>{o.classList.remove('on');document.body.classList.remove('outro','match');if(H.phase!=='replay')return;runReplay(H.potm).then(()=>{if(H.phase==='replay'){H.phase='match';onEnd(r);}});},3400);return;}
   music(null);document.body.classList.remove('introing');setTimeout(()=>{if(H.phase==='end')music('lobby',4);},5000);document.body.classList.remove('match');document.body.classList.add('end');H.phase='end';H.result=r;use3D=true;show('matchUI',false);show('lobbyUI',false);show('bigCount',false);show('intro',false);
   const ffa=r.mode==='ffa';const winner=ffa?r.stats.find(s=>s.n===r.winner):null;
   const winCol=r.win==='draw'?'#ece8e1':ffa?'#ffcf6b':TEAM[r.win].color;
@@ -615,7 +644,7 @@ function onEnd(r){
   const me=STAGE.get(r.mvp);cat.root.position.set(0,2.5,-4.2);
   if(me){me.target.set(0,0,2.1);me.ry=0;me.w.pose('mvp');spot.position.set(0,0,2.1);spot.visible=true;}
   CAM.mode='victory';CAM.t=0;confetti(winCol);SFX.win();cat.play('triumph');
-  const fd=fem(r.timeUp?'timeup':'matchover');setTimeout(()=>{if(H.phase!=='end')return;
+  const fd=r._said?0:fem(r.timeUp?'timeup':'matchover');setTimeout(()=>{if(H.phase!=='end')return;
   const winKey=r.win==='draw'?'draw':ffa?null:'win'+r.win;const d1=winKey?say(winKey,{act:winKey==='draw'?'shrug':'triumph'}):say(null,{text:(winner?winner.name:'Someone')+' stands alone. Impressive.',act:'nod'});
   setTimeout(()=>{if(H.phase==='end'&&mvp){const d2=say('mvp',{act:'point'});setTimeout(()=>{if(H.phase==='end')cat.play('cheer');},d2*1000);}},Math.max(2600,d1*1000+200));},fd*1000+250);
   setTimeout(()=>{if(H.phase!=='end')return;CAM.mode='end';['endTitle','fb','cards','table','endActions'].forEach((id,i)=>{const el=$(id);el.style.transition='opacity .5s '+(i*.12)+'s';el.style.opacity=1;});},4800);}

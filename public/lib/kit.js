@@ -11,10 +11,10 @@ const loadScript=src=>new Promise((r,j)=>{if(document.querySelector(`script[data
 
 /* ---------- medals: earned with experience, kept on each phone; shown as a small badge next to the name ---------- */
 export const MEDALS=[
-  {name:'Initiate',xp:0,col:'#7d8894',gem:'#c9d1da'},{name:'Bronze',xp:250,col:'#a8682e',gem:'#f0a868'},
-  {name:'Silver',xp:750,col:'#8f9bab',gem:'#f2f6fa'},{name:'Gold',xp:1500,col:'#c9961a',gem:'#ffe27a'},
-  {name:'Platinum',xp:2750,col:'#8f88c8',gem:'#e4e0ff'},{name:'Sapphire',xp:4500,col:'#2a5fd0',gem:'#a8c9ff'},
-  {name:'Amethyst',xp:7000,col:'#7a3fd0',gem:'#e6c2ff'},{name:'Mythic',xp:10000,col:'#d8323f',gem:'#ffd36b'}];
+  {name:'Initiate',xp:0,col:'#7d8894',gem:'#c9d1da'},{name:'Bronze',xp:600,col:'#a8682e',gem:'#f0a868'},
+  {name:'Silver',xp:1800,col:'#8f9bab',gem:'#f2f6fa'},{name:'Gold',xp:4000,col:'#c9961a',gem:'#ffe27a'},
+  {name:'Platinum',xp:7500,col:'#8f88c8',gem:'#e4e0ff'},{name:'Sapphire',xp:12500,col:'#2a5fd0',gem:'#a8c9ff'},
+  {name:'Amethyst',xp:20000,col:'#7a3fd0',gem:'#e6c2ff'},{name:'Mythic',xp:32000,col:'#d8323f',gem:'#ffd36b'}];
 export const medalOf=xp=>{let i=0;MEDALS.forEach((m,k)=>{if(xp>=m.xp)i=k;});return i;};
 // medal emblems (drawn for the game, cut out in img/medals/0..7.webp); the old vector hexagon stays as a fallback
 const MEDAL_URL=i=>new URL('../img/medals/'+i+'.webp',import.meta.url).href;

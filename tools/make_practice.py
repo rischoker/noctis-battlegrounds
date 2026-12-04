@@ -91,12 +91,12 @@ R("const pid=localStorage.getItem('nbg_pid_'+code);","const pid=null;")
 R("socket.on('connect',()=>{if(S.code&&S.phase!=='join')doJoin(true);else if(AUTO&&AUTO===$('code').value.trim().toUpperCase()&&$('name').value.trim()){S.code=AUTO;doJoin(true);}});","")
 R("let AUTO=sessionStorage.getItem('nbg_live');","let AUTO=null;")
 R("sessionStorage.setItem('nbg_live',code);","")
-R('<div id="lobbyMsg">Waiting for the host to start…</div>',
-'''<div class="botrow"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
+R('<div id="lobbyMsg" class="mn">Waiting for the host to start…</div>',
+'''<div class="botrow mn"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
   <span class="lbl" style="margin-left:14px">Enemies</span><button class="arrow sm" data-b="B-">−</button><b id="nB">0</b><button class="arrow sm" data-b="B+">+</button></div>
-  <div class="chips" id="pModes"></div><div class="chips" id="pMaps"></div><button class="arrow sm" id="swap" style="width:auto;padding:0 12px;font-size:18px">⇄ SWITCH ORDER</button>
-  <button class="btn" id="go">START MATCH</button>
-  <div id="lobbyMsg">WASD move · Mouse aim · Click cast · Space jump · C crouch · H hitboxes · Esc frees the mouse</div>''')
+  <div class="chips mn" id="pModes"></div><div class="chips mn" id="pMaps"></div><button class="arrow sm mn" id="swap" style="width:auto;padding:0 12px;font-size:18px">⇄ SWITCH ORDER</button>
+  <button class="btn mn" id="go">START MATCH</button>
+  <div id="lobbyMsg" class="mn">WASD move · Mouse aim · Right click zoom · Click cast · Q ultimate · Space jump · C crouch · Esc frees the mouse</div>''')
 R('#lobbyMsg{color:var(--dim);font-size:17px;text-align:center}','''#lobbyMsg{color:var(--dim);font-size:17px;text-align:center}
 body.playing #quit{display:block}
 @media (hover:hover) and (pointer:fine){.abtn{display:none!important}}
@@ -115,11 +115,11 @@ $('swap').onclick=()=>socket.emit('host:team',{n:S.n});$('again').onclick=()=>so
 $('quit').onclick=()=>{try{document.exitPointerLock&&document.exitPointerLock();}catch(e){}socket.emit('host:end');};
 $('prev').onclick=""")
 R("setLobbyWizard(S.skin,S.team);applyCfg(res.cfg);syncRoster(res.players);show('join',false);","setLobbyWizard(S.skin,S.team);applyCfg(res.cfg);syncRoster(res.players);show('join',false);if(!S.botsSeeded){S.botsSeeded=1;['A','A','B','B','B'].forEach(t=>socket.emit('host:bot',{add:true,team:t}));}")
-R("ctrl.addEventListener('mousedown',e=>{if(e.button===0){if(document.pointerLockElement!==ctrl){ctrl.requestPointerLock&&ctrl.requestPointerLock();}IN.fire=true;tryCast();}});",
-  "ctrl.addEventListener('mousedown',e=>{IN.mouseDown=true;if(e.button===0){if(document.pointerLockElement!==ctrl){try{const p=ctrl.requestPointerLock&&ctrl.requestPointerLock();p&&p.catch&&p.catch(()=>{});}catch(err){}}IN.fire=true;tryCast();}});")
-R("addEventListener('mouseup',()=>{if(IN.fireId===null)IN.fire=false;});","addEventListener('mouseup',()=>{IN.mouseDown=false;if(IN.fireId===null)IN.fire=false;});")
+R("ctrl.addEventListener('mousedown',e=>{if(e.button===2){setZoom(true);return;}if(e.button===0){if(document.pointerLockElement!==ctrl){ctrl.requestPointerLock&&ctrl.requestPointerLock();}IN.fire=true;tryCast();}});",
+  "ctrl.addEventListener('mousedown',e=>{if(e.button===2){setZoom(true);return;}IN.mouseDown=true;if(e.button===0){if(document.pointerLockElement!==ctrl){try{const p=ctrl.requestPointerLock&&ctrl.requestPointerLock();p&&p.catch&&p.catch(()=>{});}catch(err){}}IN.fire=true;tryCast();}});")
+R("addEventListener('mouseup',e=>{if(e.button===2){setZoom(false);return;}if(IN.fireId===null)IN.fire=false;});","addEventListener('mouseup',e=>{if(e.button===2){setZoom(false);return;}IN.mouseDown=false;if(IN.fireId===null)IN.fire=false;});")
 R("addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl)look(e.movementX,e.movementY,true);});","addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl||(IN.mouseDown&&S.phase==='match'))look(e.movementX,e.movementY,true);});")
-R("    if(IN.fire)tryCast();","    if(IN.fire)tryCast();if(IN.keys.ArrowLeft||IN.keys.KeyQ)S.yawT=(S.yawT??S.yaw)+2.4*dt;if(IN.keys.ArrowRight||IN.keys.KeyE)S.yawT=(S.yawT??S.yaw)-2.4*dt;")
+R("    if(IN.fire)tryCast();","    if(IN.fire)tryCast();if(IN.keys.ArrowLeft)S.yawT=(S.yawT??S.yaw)+2.4*dt;if(IN.keys.ArrowRight)S.yawT=(S.yawT??S.yaw)-2.4*dt;")
 R("const ENT=new Map(); // n -> entity","const ENT=new Map(); // n -> entity\nwindow.__nbg={S,ENT,get BEAMS(){return BEAMS},get camera(){return camera},get AST(){return AST}};")
 open(P('public','practice.html'),'w').write(s)
 # artifact copy: three.js and fonts from CDNs, assets beside the page

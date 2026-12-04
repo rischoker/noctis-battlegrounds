@@ -71,9 +71,12 @@ const RULES = {
   bolt: { dmg: 24, head: 55, range: 70, cd: 0.33, maxLag: 0.45 }, // instant-travel spell (like a bullet)
   blink: { dist: 5.5, cd: 5 },
   protect: 3.0, multiGap: 10,
-  maxHumans: 8, maxTotal: 10,
+  ult: { perSec: 100 / 150, perKill: 22, max: 2 },   // full by time in 2.5 min, faster with kills; two per match at most
+  // (tests: ULT_FAST=1 charges in seconds)
+  maxHumans: 12, maxTotal: 12,
   flagReturn: 15, roundPause: 4, introSec: 7,
 };
+if (typeof process !== 'undefined' && process.env && process.env.ULT_FAST) RULES.ult.perSec = 40;   // tests only
 // game modes: sec = match (or round) length, goal = score that wins, respawn = seconds (0 = none)
 const MODES = {
   tdm:  { id: 'tdm',  name: 'Team Deathmatch',      short: 'TDM',  sec: 240, goal: 25,  respawn: 4, team: true,  info: 'First team to 25 kills wins.' },
@@ -109,7 +112,7 @@ function learnImport(data) {
 }
 // after each match the memory fades a little, so the bots keep adapting to how this class plays
 function learnSettle(id) { const L = learnOf(id); L.n++; for (const kind of ['d', 'k']) for (const c of Object.keys(L[kind])) { L[kind][c] = Math.round(L[kind][c] * 0.92 * 10) / 10; if (L[kind][c] < 0.3) delete L[kind][c]; } }
-const BOT_NAMES = ['Ember', 'Frost', 'Gale', 'Thorn', 'Umbra', 'Volt', 'Sable', 'Quill', 'Rune', 'Wisp'];
+const BOT_NAMES = ['Ember', 'Frost', 'Gale', 'Thorn', 'Umbra', 'Volt', 'Sable', 'Quill', 'Rune', 'Wisp', 'Nova', 'Ash'];
 
 const rooms = new Map();
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -137,7 +140,7 @@ const freeSkin = r => { const used = new Set([...r.players.values()].map(p => p.
 function newPlayer(r, o) {
   return Object.assign({ n: r.nextN++, pid: crypto.randomBytes(8).toString('hex'), name: 'Wizard', skin: 0, team: pickTeam(r), bot: false, sid: null, connected: true,
     x: 0, z: 0, y: 0, vy: 0, ry: 0, hp: RULES.hp, alive: false, moving: false, castT: 0, protT: 0, respawnAt: 0, lastIn: now(), burstT: 0,
-    look: { c: 0, h: 0, hc: 0 }, ready: false, rank: BOT_RANK0, medal: 0, cdBolt: 0, cdBlink: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, hs: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null }, o);
+    look: { c: 0, h: 0, hc: 0 }, ready: false, rank: BOT_RANK0, medal: 0, cdBolt: 0, cdBlink: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, hs: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null, ult: 0, ultUsed: 0, frozenT: 0 }, o);
 }
 const rosterOf = r => [...r.players.values()].map(p => ({ n: p.n, name: p.name, skin: p.skin, look: p.look, team: p.team, bot: p.bot, connected: p.connected,
   ready: p.bot ? true : !!p.ready, rank: p.bot ? p.rank : undefined, medal: p.medal || 0 }));
@@ -183,7 +186,7 @@ function startMatch(r) {
   resetObjectives(r);
   for (const p of r.players.values()) {
     p.ready = false;
-    Object.assign(p, { hs: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null, cdBolt: 0, cdBlink: 0, respawnAt: 0 });
+    Object.assign(p, { hs: 0, hist: [], k: 0, d: 0, dmg: 0, shots: 0, hits: 0, caps: 0, hillT: 0, streak: 0, bestStreak: 0, multi: [], bestMulti: 0, bestMultiAt: null, cdBolt: 0, cdBlink: 0, respawnAt: 0, ult: 0, ultUsed: 0, frozenT: 0, ultSent: -1 });
     spawn(r, p); p.protT = 99;
   }
   toRoom(r, 'phase', { phase: 'countdown', in: RULES.introSec, rules: publicRules(r), cfg: cfgOf(r) });
@@ -274,7 +277,7 @@ const canFight = (r, t) => r.phase === 'match' && !(r.roundEndAt && t < r.roundE
 // a spell is a straight line from the caster's chest to the point under the crosshair
 function shoot(r, p, ax, ay, az, lagSec) {
   const t = now();
-  if (!p.alive || !canFight(r, t) || t < p.cdBolt) return;
+  if (!p.alive || !canFight(r, t) || t < p.cdBolt || p.frozenT > 0) return;
   if (![ax, ay, az].every(Number.isFinite)) return;
   const M = MAP(r);
   const ox = p.x, oy = p.y + (p.crouch ? 0.95 : 1.35), oz = p.z;
@@ -309,6 +312,77 @@ function shoot(r, p, ax, ay, az, lagSec) {
   } else { toRoom(r, 'shot', ev); if (r.rec) r.rec.s.push(Object.assign({ t }, ev)); }
   if (r.rec && r.rec.s.length > 6000) r.rec.s.splice(0, 1000);
 }
+/* ---------------- ultimates: one per robe, charged by time and kills, at most RULES.ult.max per match ---------------- */
+const ULT_KIND = ['nature', 'fire', 'arcane', 'ice', 'lightning', 'star'];
+// one hit of ultimate damage (or healing when dmg < 0); returns the hit for the event list
+function ultHurt(r, p, q, dmg, t, extra = {}) {
+  if (!q.alive) return null;
+  if (dmg < 0) { q.hp = Math.min(RULES.hp, q.hp - dmg); return Object.assign({ n: q.n, hp: Math.round(q.hp), heal: 1 }, extra); }
+  if (q.protT > 0) return { n: q.n, hp: Math.round(q.hp), pr: 1 };
+  const d = Math.min(Math.round(dmg), q.hp); q.hp -= d; p.dmg += d; p.hits++; q.lastHitBy = p.n; q.lastHitT = t;
+  const h = Object.assign({ n: q.n, hp: Math.round(Math.max(0, q.hp)) }, extra);
+  if (q.hp <= 0) kill(r, p, q, false);
+  else if (q.hp < 35 && !q.lowSaid) { q.lowSaid = true; vl(r, q, ['needhelp', 'hurt'], { must: true }); }
+  return h;
+}
+const losTo = (M, a, b) => { const dx = b.x - a.x, dy = (b.y || 0) + 1.2 - ((a.y || 0) + 1.35), dz = b.z - a.z, L = Math.hypot(dx, dy, dz) || 1; return M.ray3(a.x, (a.y || 0) + 1.35, a.z, dx / L, dy / L, dz / L, L) >= L - 0.3; };
+function ult(r, p, ax, ay, az) {
+  const t = now();
+  if (!p.alive || !canFight(r, t) || p.ult < 100 || p.ultUsed >= RULES.ult.max || p.frozenT > 0) return false;
+  if (![ax, ay, az].every(Number.isFinite)) return false;
+  const M = MAP(r), kind = ULT_KIND[p.skin] || 'arcane';
+  p.ult = 0; p.ultUsed++; p.protT = 0; p.castT = 0.6; sendUlt(p, true);
+  const ox = p.x, oy = (p.y || 0) + 1.35, oz = p.z;
+  let dx = ax - ox, dy = ay - oy, dz = az - oz; const L = Math.hypot(dx, dy, dz);
+  if (!(L > 0.3)) { dx = Math.sin(p.ry); dy = 0; dz = Math.cos(p.ry); } else { dx /= L; dy /= L; dz /= L; }
+  p.ry = Math.atan2(dx, dz);
+  const foes = () => [...r.players.values()].filter(q => q.alive && isEnemy(r, p, q));
+  const ev = { o: p.n, s: p.skin, k: kind, x0: r2(ox), y0: r2(oy), z0: r2(oz), hits: [] };
+  const push = h => { if (h) ev.hits.push(h); };
+  const groundHit = (range) => { const tt = M.ray3(ox, oy, oz, dx, dy, dz, range); const x = ox + dx * tt, z = oz + dz * tt; let y = oy + dy * tt; const g = M.groundAt(x, z, y + 0.5); if (y - g < 1.2 || tt >= range - 0.1) y = g; return { x, y, z }; };
+  if (kind === 'fire') {                     // Meteor: falls on the crosshair point after a second, huge blast
+    const P = groundHit(45); Object.assign(ev, { x: r2(P.x), y: r2(P.y), z: r2(P.z), delay: 1.0 }); toRoom(r, 'ult', ev);
+    setTimeout(() => { if (r.phase !== 'match') return; const tt = now(), hits = [];
+      for (const q of foes()) { const d = Math.hypot(q.x - P.x, (q.y || 0) + 0.8 - P.y, q.z - P.z); if (d < 5.2) { const h = ultHurt(r, p, q, 125 - d / 5.2 * 80, tt); if (h) hits.push(h); } }
+      toRoom(r, 'ulth', { o: p.n, s: p.skin, k: kind, x: r2(P.x), y: r2(P.y), z: r2(P.z), r: 5.2, hits }); }, 1000);
+  } else if (kind === 'star') {              // Starfall: six stars rain around the crosshair point
+    const P = groundHit(40); Object.assign(ev, { x: r2(P.x), y: r2(P.y), z: r2(P.z) }); toRoom(r, 'ult', ev);
+    for (let i = 0; i < 6; i++) setTimeout(() => { if (r.phase !== 'match') return; const a = Math.random() * Math.PI * 2, rr = i ? 1 + Math.random() * 3.2 : 0;
+      const S = { x: P.x + Math.cos(a) * rr, z: P.z + Math.sin(a) * rr }; S.y = M.groundAt(S.x, S.z, P.y + 2); const tt = now(), hits = [];
+      for (const q of foes()) { const d = Math.hypot(q.x - S.x, (q.y || 0) + 0.8 - S.y, q.z - S.z); if (d < 2.4) { const h = ultHurt(r, p, q, 44, tt); if (h) hits.push(h); } }
+      toRoom(r, 'ulth', { o: p.n, s: p.skin, k: kind, x: r2(S.x), y: r2(S.y), z: r2(S.z), r: 2.4, hits }); }, 450 + i * 300);
+  } else if (kind === 'ice') {               // Frost Nova: freezes and hurts every enemy around you
+    Object.assign(ev, { x: r2(ox), y: r2(p.y || 0), z: r2(oz), r: 8 });
+    for (const q of foes()) { const d = Math.hypot(q.x - ox, q.z - oz); if (d < 8 && losTo(M, p, q)) { const h = ultHurt(r, p, q, 55, t, { frz: 2.5 }); if (h && !h.pr && q.alive) { q.frozenT = 2.5; toPlayer(q, 'frz', 2.5); } push(h); } }
+    toRoom(r, 'ult', ev);
+  } else if (kind === 'lightning') {         // Chain Lightning: strikes the enemy nearest your crosshair and jumps to three more
+    let first = null, bestA = 0.26;
+    for (const q of foes()) { const vx = q.x - ox, vy = (q.y || 0) + 1.1 - oy, vz = q.z - oz, d = Math.hypot(vx, vy, vz); if (d > 42 || d < 0.5) continue;
+      const a = Math.acos(Math.max(-1, Math.min(1, (vx * dx + vy * dy + vz * dz) / d))); if (a < bestA && losTo(M, p, q)) { bestA = a; first = q; } }
+    const chain = [[r2(ox), r2(oy), r2(oz)]], dmg = [85, 65, 50, 40];
+    if (first) { let cur = first; const seen = new Set();
+      for (let i = 0; i < 4 && cur; i++) { seen.add(cur); chain.push([r2(cur.x), r2((cur.y || 0) + 1.1), r2(cur.z)]); push(ultHurt(r, p, cur, dmg[i], t));
+        let nx = null, nd = 9; for (const q of foes()) if (!seen.has(q)) { const d = Math.hypot(q.x - cur.x, q.z - cur.z); if (d < nd && losTo(M, cur, q)) { nd = d; nx = q; } } cur = nx; } }
+    else { const P = groundHit(30); chain.push([r2(P.x), r2(P.y), r2(P.z)]); }
+    ev.chain = chain; toRoom(r, 'ult', ev);
+  } else if (kind === 'arcane') {            // Arcane Beam: a thick ray that pierces every enemy in its path
+    const tEnd = M.ray3(ox, oy, oz, dx, dy, dz, 60);
+    Object.assign(ev, { x1: r2(ox + dx * tEnd), y1: r2(oy + dy * tEnd), z1: r2(oz + dz * tEnd) });
+    const hl = Math.hypot(dx, dz) || 1, px = -dz / hl, pz = dx / hl;   // three parallel rays: a thick beam
+    for (const q of foes()) { const h = [0, 0.45, -0.45].map(o => M.hitWizard(ox + px * o, oy, oz + pz * o, dx, dy, dz, tEnd, q.x, q.y || 0, q.z, !!q.crouch, true)).find(Boolean);
+      if (h) push(ultHurt(r, p, q, h.head ? 130 : 95, t, h.head ? { hd: 1 } : {})); }
+    toRoom(r, 'ult', ev);
+  } else {                                   // Wild Growth (nature): heals your team around you, thorns hurt nearby enemies
+    Object.assign(ev, { x: r2(ox), y: r2(p.y || 0), z: r2(oz), r: 10 });
+    for (const q of r.players.values()) if (q.alive && !isEnemy(r, p, q) && Math.hypot(q.x - ox, q.z - oz) < 10) push(ultHurt(r, p, q, -100, t));
+    for (const q of foes()) if (Math.hypot(q.x - ox, q.z - oz) < 7 && losTo(M, p, q)) push(ultHurt(r, p, q, 45, t));
+    toRoom(r, 'ult', ev);
+  }
+  if (r.rec) { if (!r.rec.u) r.rec.u = []; r.rec.u.push(Object.assign({ t }, ev)); }
+  return true;
+}
+// each wizard's charge, sent to its own phone (only when it changes)
+function sendUlt(p, force) { if (p.bot || !p.sid) return; const c = Math.floor(p.ult), left = RULES.ult.max - p.ultUsed; if (force || c !== p.ultSent || left !== p.ultLeftSent) { p.ultSent = c; p.ultLeftSent = left; toPlayer(p, 'u', [c, left]); } }
 function blink(r, p) {
   const t = now();
   if (!p.alive || !canFight(r, t) || t < p.cdBlink) return false;
@@ -327,6 +401,7 @@ function kill(r, killer, victim, head = false) {
     killer.multi.push(t); multi = killer.multi.length;
     if (multi > killer.bestMulti) { killer.bestMulti = multi; killer.bestMultiAt = Math.round((t - r.matchT0) * 10) / 10; }
     if (r.mode === 'tdm') r.score[killer.team]++;
+    if (killer.ultUsed < RULES.ult.max) { killer.ult = Math.min(100, killer.ult + RULES.ult.perKill); sendUlt(killer); }
   }
   const ev = { a: killer ? killer.n : 0, v: victim.n, hd: head ? 1 : 0, ax: killer ? r2(killer.x) : 0, az: killer ? r2(killer.z) : 0, vx: r2(victim.x), vz: r2(victim.z),
     multi, streak: killer ? killer.streak : 0, k: killer ? killer.k : 0, score: r.score, rs: victim.respawnAt ? m.respawn : 0 };
@@ -446,7 +521,7 @@ function modeGoal(r, b) {
 // Bot brain. Rank sets reflexes and aim; from Adept up the bots play as a team: they share sightings, focus the same
 // target, fall back to an ally when hurt, flank (Archmage+), and pick their spots from what they learned on this map.
 function botThink(r, b, dt) {
-  if (!b.alive) return;
+  if (!b.alive || b.frozenT > 0) return;
   const M = MAP(r), t = now(), K = RANKS[b.rank] || RANKS[BOT_RANK0];
   const ai = b.ai || (b.ai = { react: 0, repath: 0, path: [], strafe: 1, strafeT: 0, stuckT: 0, lane: (b.n % 3) - 1, tgt: 0, dash: 0 });
   const mates = [...r.players.values()].filter(q => q !== b && q.alive && !isEnemy(r, b, q));
@@ -511,6 +586,10 @@ function botThink(r, b, dt) {
       const side = (Math.random() - 0.5) * 2 * dist * spread;
       shoot(r, b, target.x - dz / L * side, aimY, target.z + dx / L * side, 0);
     }
+    if (b.ult >= 100 && b.ultUsed < RULES.ult.max && Math.random() < 0.03 && canFight(r, t)) {
+      const k = ULT_KIND[b.skin], near = td < 7, hurtMates = mates.filter(m => m.hp < 50 && Math.hypot(m.x - b.x, m.z - b.z) < 10).length;
+      if ((k === 'ice' && near) || (k === 'nature' && (near || hurtMates)) || (k !== 'ice' && k !== 'nature' && td < 32)) ult(r, b, target.x, (target.y || 0) + 1.1, target.z);
+    }
     // Grand Master: dodge sideways (blink) when hurt in a duel
     if (K.team >= 4 && b.hp < 55 && ai.dash <= 0 && blink(r, b)) { ai.dash = 0.22; ai.dashX = -dz / L * ai.strafe; ai.dashZ = dx / L * ai.strafe; }
     if (K.team >= 1 && b.onGround && Math.random() < 0.008) b.vy = 7.4;
@@ -556,7 +635,8 @@ function roomTick(r, t) {
   if (r.phase !== 'match') return;
   const m = MODE(r);
   for (const p of r.players.values()) {
-    p.castT = Math.max(0, p.castT - TICK); p.protT = Math.max(0, p.protT - TICK); p.burstT = Math.max(0, p.burstT - TICK);
+    p.castT = Math.max(0, p.castT - TICK); p.protT = Math.max(0, p.protT - TICK); p.burstT = Math.max(0, p.burstT - TICK); p.frozenT = Math.max(0, (p.frozenT || 0) - TICK);
+    if (p.alive && p.ultUsed < RULES.ult.max && p.ult < 100) { p.ult = Math.min(100, p.ult + RULES.ult.perSec * TICK); sendUlt(p); }
     if (!p.alive && p.respawnAt && t >= p.respawnAt) { p.respawnAt = 0; spawn(r, p); }
     if (p.bot) botThink(r, p, TICK);
   }
@@ -683,6 +763,7 @@ io.on('connection', socket => {
     const t = now(); const dt = Math.min(0.5, Math.max(0.02, t - me.lastIn)); me.lastIn = t;
     let x = Number(d.x), z = Number(d.z);
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    if (me.frozenT > 0) { x = me.x; z = me.z; }
     const allowed = RULES.speed * dt * 1.5 + 0.4 + (me.burstT > 0 ? RULES.blink.dist + 0.5 : 0);
     const dist = Math.hypot(x - me.x, z - me.z);
     let corr = false;
@@ -697,6 +778,7 @@ io.on('connection', socket => {
     if (corr) socket.emit('corr', { x: r2(me.x), z: r2(me.z), y: r2(me.y) });
   });
   socket.on('shoot', d => { if (role === 'phone' && me && d) shoot(room, me, Number(d.x), Number(d.y), Number(d.z), Number(d.lag) / 1000); });
+  socket.on('ult', d => { if (role === 'phone' && me && d) ult(room, me, Number(d.x), Number(d.y), Number(d.z)); });
   socket.on('ping2', (t, ack) => { if (typeof ack === 'function') ack(t); });
   socket.on('blink', (d, ack) => { if (role === 'phone' && me) { const ok = blink(room, me); if (typeof ack === 'function') ack({ ok }); } });
 

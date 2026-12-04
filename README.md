@@ -103,6 +103,15 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - Escuelas de magia con habilidades distintas (control, movilidad, ultimate) y varitas tipo SMG / sniper / escopeta.
 - Leaderboard global (Supabase).
 
+## Ultimates, zoom, cámara y medallas (dic 2026)
+- **Ultimate (botón izquierdo ✦, Q en PC, Y en mando):** se carga solo con el tiempo (lleno en 2,5 min) y más rápido con cada eliminación (+22 %); máximo **2 por partida**. Cada túnica tiene el suyo: Emerald *Wild Growth* (cura al equipo cercano, espinas a enemigos a 7 m), Crimson *Meteor* (cae donde apuntas tras 1 s, área de 5 m), Violet *Arcane Beam* (rayo grueso que atraviesa a todos), Azure *Frost Nova* (daña y congela 2,5 s a los enemigos a 8 m), Amber *Storm Chain* (rayo que salta entre 4 enemigos), Rose *Comet Rain* (6 cometas donde apuntas). Los bots también lo usan. En el mapa del proyector se ve el área y el nombre.
+- **Zoom:** botón 🔍 en el celular, clic derecho en PC, LT en mando: cámara más cerrada y mira más lenta para apuntar lejos.
+- **Cámara:** en ⚙ (antes 🔊) hay control de velocidad de cámara (30–250 %), guardado en el teléfono; ahora se puede mirar bastante más hacia arriba.
+- **Lobby del celular:** la apariencia (personaje, pelo, colores, piel, voz) va en el submenú **🎨 CUSTOMIZE**; antes del lobby hay botones para **añadir a la pantalla de inicio** y **pantalla completa**.
+- **Fin de partida:** antes de la Jugada de la partida hay una transición (destello, "MATCH OVER / TIME UP" con el ganador, oscurece) en el proyector.
+- **Medallas más difíciles:** Bronze 600 · Silver 1.800 · Gold 4.000 · Platinum 7.500 · Sapphire 12.500 · Amethyst 20.000 · Mythic 32.000 XP; por partida: 10 + 6/kill + 2/headshot + 20/captura + 30 victoria + 25 MVP. Las medallas ya ganadas se conservan (piso guardado en el teléfono).
+- **6 vs 6:** la sala admite 12 jugadores (humanos + bots).
+
 ## Autoría y créditos
 
 © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Idea, diseño y código: todos los derechos reservados.
