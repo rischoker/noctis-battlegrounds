@@ -119,7 +119,7 @@ R("ctrl.addEventListener('mousedown',e=>{if(e.button===2){setZoom(true);return;}
   "ctrl.addEventListener('mousedown',e=>{if(e.button===2){setZoom(true);return;}IN.mouseDown=true;if(e.button===0){if(document.pointerLockElement!==ctrl){try{const p=ctrl.requestPointerLock&&ctrl.requestPointerLock();p&&p.catch&&p.catch(()=>{});}catch(err){}}IN.fire=true;tryCast();}});")
 R("addEventListener('mouseup',e=>{if(e.button===2){setZoom(false);return;}if(IN.fireId===null)IN.fire=false;});","addEventListener('mouseup',e=>{if(e.button===2){setZoom(false);return;}IN.mouseDown=false;if(IN.fireId===null)IN.fire=false;});")
 R("addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl)look(e.movementX,e.movementY,true);});","addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl||(IN.mouseDown&&S.phase==='match'))look(e.movementX,e.movementY,true);});")
-R("    if(IN.fire)tryCast();","    if(IN.fire)tryCast();if(IN.keys.ArrowLeft)S.yawT=(S.yawT??S.yaw)+2.4*dt;if(IN.keys.ArrowRight)S.yawT=(S.yawT??S.yaw)-2.4*dt;")
+R("    if(IN.fire||IN.holdFire)tryCast();","    if(IN.fire||IN.holdFire)tryCast();if(IN.keys.ArrowLeft)S.yawT=(S.yawT??S.yaw)+2.4*dt;if(IN.keys.ArrowRight)S.yawT=(S.yawT??S.yaw)-2.4*dt;")
 R("const ENT=new Map(); // n -> entity","const ENT=new Map(); // n -> entity\nwindow.__nbg={S,ENT,get BEAMS(){return BEAMS},get camera(){return camera},get AST(){return AST}};")
 open(P('public','practice.html'),'w').write(s)
 # artifact copy: three.js and fonts from CDNs, assets beside the page

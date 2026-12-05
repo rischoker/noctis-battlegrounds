@@ -306,7 +306,8 @@ const LINES={firstblood:'First blood!',intro1:"Wizards... I am Noctis. My master
   orders:"Order of Illumination. Coven of the Eclipse. Show me what you are made of.",begin:"Let the trial begin!",koth:"Hold the hill, and the magic will answer you.",ctf:"Steal their grimoire... and guard your own.",
   elim:"One life. Make it count.",ffa:"No orders now. Every wizard for himself.",winA:"The Order of Illumination wins. My master would be proud.",winB:"The Coven of the Eclipse wins. The darkness listens to you.",
   draw:"A draw. The magic is balanced... for now.",mvp:"And you... you are the one I have been looking for.",double:"Double kill!",triple:"Triple kill!",ultra:"Ultra kill!",rampage:"Rampage!",spree:"Killing spree!",godlike:"Godlike!",
-  stolen:"Your grimoire has been stolen!",ours:"The grimoire is ours!"};
+  stolen:"Your grimoire has been stolen!",ours:"The grimoire is ours!",
+  ult0:"Wild Growth! The forest heals them.",ult1:"Meteor! Take cover!",ult2:"Arcane Beam! Pure power.",ult3:"Frost Nova! Everything freezes.",ult4:"Storm Chain! The sky strikes.",ult5:"Comet Rain! The stars are falling."};
 const FALLBACK={double:'sfx/double.mp3',triple:'sfx/triple.mp3',ultra:'sfx/monster.mp3',rampage:'sfx/rampage.mp3'};
 const VO={};
 function loadVoice(){const a=ac();if(!a||VO.loading)return;VO.loading=1;
@@ -477,7 +478,8 @@ socket.on('ult',d=>{const t=performance.now(),c=SKC[d.s]||'#fff';
   if(d.k==='arcane')UFX.push({t,c,life:.9,line:[[d.x0,d.z0],[d.x1,d.z1]],w:9});
   else if(d.k==='lightning')UFX.push({t,c,life:1,line:(d.chain||[]).map(p=>[p[0],p[2]]),w:4});
   else UFX.push({t,c,life:d.k==='fire'?(d.delay||1):d.k==='star'?2.3:1.1,x:d.x,z:d.z,r:d.r||(d.k==='star'?4.4:5.2),warn:d.k==='fire'||d.k==='star'});
-  UFX.push({t,c,life:2,x:d.x0,z:d.z0,txt:ULTN[d.s]||'ULTIMATE'});});
+  UFX.push({t,c,life:2,x:d.x0,z:d.z0,txt:ULTN[d.s]||'ULTIMATE'});
+  {const now=performance.now();if(now>calloutBusy&&callout('ult'+d.s))calloutBusy=now+2200;}});
 socket.on('ulth',d=>{UFX.push({t:performance.now(),c:SKC[d.s]||'#fff',life:.7,x:d.x,z:d.z,r:d.r||3,boom:1});});
 socket.on('shot',d=>{SHOTS.set(Math.random(),{x0:d.x0,z0:d.z0,x1:d.x1,z1:d.z1,s:d.s,t:performance.now()});MARKS.push({x:d.x1,z:d.z1,t:performance.now(),hit:!!d.h,c:d.hd?'#ffcf6b':'#fff'});});
 const pcol=p=>p?(H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color):'#fff';

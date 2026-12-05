@@ -39,7 +39,7 @@ app.get('/sw.js', (_q, res) => { res.setHeader('Cache-Control', 'no-cache'); res
 app.get('/build', (_q, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build: BUILD }); });
 // what a phone installs before it can play (the projector-only music, announcer and Noctis story lines stay out)
 const PHONE_FILES = [/^\/(a_chibi|a_ual)\.js$/, /^\/assets\//, /^\/chibi\//, /^\/(lib|shared)\//, /^\/vendor\/(three\/|fonts\/|fonts\.css$)/,
-  /^\/sfx\/vl\//, /^\/sfx\/fx\/(cast_|step_|impact|headshot|hurt|die|kill|blink|jump|land|respawn|tick)/, /^\/sfx\/noctis\/(double|triple|ultra|rampage|spree|godlike|stolen|ours|firstblood)\.mp3$/,
+  /^\/sfx\/vl\//, /^\/sfx\/ult\//, /^\/sfx\/fx\/(cast_|step_|impact|headshot|hurt|die|kill|blink|jump|land|respawn|tick)/, /^\/sfx\/noctis\/(double|triple|ultra|rampage|spree|godlike|stolen|ours|firstblood)\.mp3$/,
   /^\/img\/medals\//, /^\/(manifest\.webmanifest|icon-192\.png|icon-512\.png)$/];
 const INSTALL = (() => { const files = Object.keys(MANIFEST).filter(p => PHONE_FILES.some(re => re.test(p))).sort().map(p => [p, MANIFEST[p], SIZE[p]]);
   return JSON.stringify({ build: BUILD, total: files.reduce((a, f) => a + f[2], 0), files }); })();
@@ -338,6 +338,8 @@ function ult(r, p, ax, ay, az) {
   p.ry = Math.atan2(dx, dz);
   const foes = () => [...r.players.values()].filter(q => q.alive && isEnemy(r, p, q));
   const ev = { o: p.n, s: p.skin, k: kind, x0: r2(ox), y0: r2(oy), z0: r2(oz), hits: [] };
+  // the shout: in Latin, in English or both, picked at random (everyone hears the same one)
+  { const pk = a => a[Math.floor(Math.random() * a.length)], q = Math.random(); ev.v = (p.look && p.look.o) | 0; ev.vl = q < 0.4 ? [pk(['l1', 'l2'])] : q < 0.75 ? [pk(['e1', 'e2'])] : [pk(['l1', 'l2']), pk(['e1', 'e2'])]; }
   const push = h => { if (h) ev.hits.push(h); };
   const groundHit = (range) => { const tt = M.ray3(ox, oy, oz, dx, dy, dz, range); const x = ox + dx * tt, z = oz + dz * tt; let y = oy + dy * tt; const g = M.groundAt(x, z, y + 0.5); if (y - g < 1.2 || tt >= range - 0.1) y = g; return { x, y, z }; };
   if (kind === 'fire') {                     // Meteor: falls on the crosshair point after a second, huge blast
