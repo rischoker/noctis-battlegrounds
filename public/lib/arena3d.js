@@ -106,6 +106,7 @@ function boxGeo(b, tile, aoTop = 2.6) {
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (b.a) g.rotateY(b.a);
   g.translate(b.x, b.y0 + h / 2, b.z);
   return g;
 }
@@ -517,40 +518,81 @@ async function shrineTheme(root, scene, M, P) {
 
 /* =================== MAP · MUSHROOM HOLLOW =================== */
 async function mushroomTheme(root, scene, M, P) {
-  scene.background = skyTex([[0, '#6a8ad0'], [.5, '#e8b0a0'], [.8, '#ffd0a0'], [1, '#ffe8c0']]);
-  scene.fog = new THREE.Fog(0xf0c8a8, 50, 170);
-  root.add(new THREE.HemisphereLight(0xfff0e0, 0x5a4a2a, 1.6));
-  const sun = new THREE.DirectionalLight(0xffe0b0, 1.5); sun.position.set(30, 35, 20); root.add(sun);
+  // tiny wizards in a garden. Each side has its own look: the Order's half (west) is a sunny meadow with daisies and a
+  // porcelain teacup room; the Coven's half (east) is a dusky patch of glowing violet mushrooms with the flowerpot room.
+  scene.background = skyTex([[0, '#4a5aa8'], [.45, '#c890b0'], [.75, '#ffc8a0'], [1, '#ffe8c0']]);
+  scene.fog = new THREE.Fog(0xe8c0b0, 60, 200);
+  root.add(new THREE.HemisphereLight(0xfff0e0, 0x4a3a3a, 1.55));
+  const sun = new THREE.DirectionalLight(0xffe0b0, 1.45); sun.position.set(-30, 38, 18); root.add(sun);
+  const dusk = new THREE.PointLight(0xb070ff, 60, 60, 1.4); dusk.position.set(30, 10, 6); root.add(dusk);
   seed = 79;
-  const T = { soil: groundTex('#6a5a36', 'rgba(110,150,60,.35)', ['#4e6a2a', '#8a6a3a', '#5a7a32'], 1300), bark: barkTex('#7a5a3a'), blade: leafTex('#5a9a3a', '#8ac850'), fungus: planks('#d8a060', 3) };
-  const mats = { outer: lamb(T.blade, 0xd0f0b0), wall: lamb(T.bark), stair: lamb(T.fungus, 0xffd8a0) };
-  mergeBlocks(root, M, mats, b => ['outer', 'wall', 'stair'].includes(b.k) ? b.k : null, k => k === 'outer' ? 5 : 2);
+  const T = { soil: groundTex('#6a5a36', 'rgba(110,150,60,.35)', ['#4e6a2a', '#8a6a3a', '#5a7a32'], 1300), blade: leafTex('#5a9a3a', '#8ac850'), fungus: planks('#d8a060', 3),
+    rootA: barkTex('#7a5a3a'), rootB: barkTex('#4a3446'),
+    porcelain: canvasTex(256, (g, S) => { g.fillStyle = '#f6f3ee'; g.fillRect(0, 0, S, S); g.strokeStyle = '#4a78c0'; g.lineWidth = 3; for (const r of [70, 110]) { g.beginPath(); g.arc(S / 2, S / 2, r, 0, 7); g.stroke(); } g.fillStyle = '#4a78c0'; for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283; g.beginPath(); g.ellipse(S / 2 + Math.cos(a) * 90, S / 2 + Math.sin(a) * 90, 8, 3.5, a, 0, 7); g.fill(); } }),
+    clay: canvasTex(256, (g, S) => { g.fillStyle = '#b8603a'; g.fillRect(0, 0, S, S); for (let k = 0; k < 400; k++) { g.fillStyle = `rgba(${rnd() < .5 ? '90,40,20' : '230,150,110'},${.1 + rnd() * .15})`; g.fillRect(rnd() * S, rnd() * S, 2 + rnd() * 5, 2 + rnd() * 5); } g.fillStyle = 'rgba(60,30,20,.35)'; for (let y = 0; y < S; y += 64) g.fillRect(0, y, S, 5); }) };
+  const mats = { outer: lamb(T.blade, 0xd0f0b0), rockA: lamb(T.rootA), rockB: lamb(T.rootB, 0xd8c8e8), stair: lamb(T.fungus, 0xffd8a0), porcelain: lamb(T.porcelain), clay: lamb(T.clay) };
+  mergeBlocks(root, M, mats, b => b.k === 'rock' ? (b.x < 0 ? 'rockA' : 'rockB') : b.k === 'plat' ? (b.z < 0 ? 'porcelain' : 'clay') : ['outer', 'stair'].includes(b.k) ? b.k : null, k => k === 'outer' ? 5 : k === 'porcelain' ? 8 : 2.5);
   groundPlane(root, M, T.soil, 5, 0x5a6a2e);
-  const sx = teamTrims(root, M, 3.4);
-  // red caps with white spots
+  // moss on top of the root masses: green on the Order's side, dark violet on the Coven's
+  const mossA = lam0({ color: 0x5e9a3a }), mossB = lam0({ color: 0x3a2a4a });
+  for (const b of M.BLOCKS) if (b.k === 'rock' && b.w * b.d > 6) { const m = addM(root, new THREE.BoxGeometry(b.w + 0.3, 0.35, b.d + 0.3), b.x < 0 ? mossA : mossB, b.x, b.y1 + 0.12, b.z, b.a || 0); }
+  // team colours where each base opens onto the lobby
+  for (const [s, col] of [[-1, TEAMCOL.A], [1, TEAMCOL.B]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, 20), new THREE.MeshBasicMaterial({ color: col })); m.position.set(s * 44, 0.05, 0); root.add(m);
+    for (const z of [-10, 10]) { addM(root, new THREE.CylinderGeometry(0.35, 0.45, 5, 10), lam0({ map: s < 0 ? T.rootA : T.rootB }), s * 44, 2.5, z); const g = glowSprite(col, 2.2, 0.9); g.position.set(s * 44, 5.3, z); root.add(g); } }
   const capT = canvasTex(256, (g, S) => { g.fillStyle = '#c8302a'; g.fillRect(0, 0, S, S); for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(255,248,235,.95)'; g.beginPath(); g.arc(rnd() * S, rnd() * S * 0.8, 8 + rnd() * 16, 0, 7); g.fill(); } });
-  const capM = lam0({ map: capT }), gillM = lam0({ color: 0xf0dcb8 }), stemM = lam0({ color: 0xf2e6cc }), acornM = lam0({ color: 0x9a6a32 }), acornCap = lam0({ color: 0x6a4a28, flatShading: true }), nutM = new THREE.MeshPhongMaterial({ color: 0x7a3e1a, shininess: 60 }), btnM = lam0({ color: 0xd8b070 }), pebM = lam0({ color: 0x9a9890, flatShading: true });
+  const capM = lam0({ map: capT }), gillM = lam0({ color: 0xf0dcb8 }), stemM = lam0({ color: 0xf2e6cc }), acornM = lam0({ color: 0x9a6a32 }), acornCap = lam0({ color: 0x6a4a28, flatShading: true }), nutM = new THREE.MeshPhongMaterial({ color: 0x7a3e1a, shininess: 60 }), btnM = lam0({ color: 0xd8b070 }), pebM = lam0({ color: 0x9a948a, flatShading: true });
+  const blueM = lam0({ color: 0x3f6fb8 }), whiteM = lam0({ color: 0xf6f3ec }), clayM = lam0({ map: T.clay });
+  let capDone = false;
   for (const b of M.BLOCKS) {
-    if (b.k === 'stem') addM(root, cylIn(b, 16, 0.95, 0.75), stemM, b.x, 0, b.z);
-    if (b.k === 'cap') { // a flat dome: its top is the floor you stand on, its rim stays above your head underneath
-      const r = Math.max(b.w, b.d) * 0.64, h = Math.min(r * 0.2, 1.05), base = b.y1 - h; const g = new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2); addM(root, g, capM, b.x, base, b.z, 0, 1, h / r, 1);
-      const u = new THREE.Mesh(new THREE.CircleGeometry(r, 28), gillM); u.rotation.x = Math.PI / 2; u.position.set(b.x, base - 0.01, b.z); root.add(u); }
-    if (b.k === 'acorn') { addM(root, new THREE.SphereGeometry(0.5, 14, 10), acornM, b.x, 0.85, b.z, 0, b.w * 0.95, (b.y1 - b.y0) * 0.95, b.d * 0.95); addM(root, new THREE.SphereGeometry(0.5, 14, 6, 0, 6.29, 0, 1.7), acornCap, b.x, 1.25, b.z, 0, b.w * 1.05, 1.1, b.d * 1.05); addM(root, new THREE.CylinderGeometry(0.07, 0.1, 0.5, 6), acornCap, b.x, 1.95, b.z); }
-    if (b.k === 'nut') addM(root, new THREE.SphereGeometry(0.5, 18, 14), nutM, b.x, 1.15, b.z, 0, b.w * 1.05, (b.y1 - b.y0) * 0.98, b.d * 1.05);
-    if (b.k === 'button') { addM(root, new THREE.CylinderGeometry(b.w / 2 * 1.05, b.w / 2 * 1.05, 0.4, 24), btnM, b.x, 0.2, b.z); for (const [dx, dz] of [[-.35, -.35], [.35, -.35], [-.35, .35], [.35, .35]]) { const h = new THREE.Mesh(new THREE.CircleGeometry(0.16, 10), lam0({ color: 0x6a4a28 })); h.rotation.x = -Math.PI / 2; h.position.set(b.x + dx, 0.41, b.z + dz); root.add(h); } }
-    if (b.k === 'pebble') addM(root, new THREE.DodecahedronGeometry(0.6, 1), pebM, b.x, (b.y1 - b.y0) * 0.45, b.z, b.x, b.w, (b.y1 - b.y0) * 1.05, b.d);
+    const y0 = b.y0, a = b.a || 0;
+    if (b.k === 'stem') addM(root, cylIn(b, 18, 0.95, 0.8), stemM, b.x, 0, b.z);
+    if (b.k === 'cap' && !capDone) { capDone = true; const r = 5.95, h = 1.0; const g = new THREE.SphereGeometry(r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2); addM(root, g, capM, b.x, b.y1 - h, b.z, 0, 1, h / r, 1);
+      const u = new THREE.Mesh(new THREE.CircleGeometry(r, 32), gillM); u.rotation.x = Math.PI / 2; u.position.set(b.x, b.y1 - h - 0.01, b.z); root.add(u); }
+    if (b.k === 'acorn') { addM(root, new THREE.SphereGeometry(0.5, 14, 10), acornM, b.x, y0 + 0.85, b.z, 0, b.w * 0.95, (b.y1 - b.y0) * 0.95, b.d * 0.95); addM(root, new THREE.SphereGeometry(0.5, 14, 6, 0, 6.29, 0, 1.7), acornCap, b.x, y0 + 1.25, b.z, 0, b.w * 1.05, 1.1, b.d * 1.05); }
+    if (b.k === 'nut') addM(root, new THREE.SphereGeometry(0.5, 18, 14), nutM, b.x, y0 + 1.15, b.z, 0, b.w * 1.05, (b.y1 - b.y0) * 0.98, b.d * 1.05);
+    if (b.k === 'button') addM(root, new THREE.CylinderGeometry(b.w / 2 * 1.05, b.w / 2 * 1.05, 0.4, 24), btnM, b.x, y0 + 0.2, b.z);
+    if (b.k === 'pebble') addM(root, new THREE.DodecahedronGeometry(0.6, 1), pebM, b.x, y0 + (b.y1 - b.y0) * 0.45, b.z, a, b.w, (b.y1 - b.y0) * 1.05, b.d);
+    if (b.k === 'cup') { const h = b.y1 - b.y0;
+      if (b.z < 0) { // an upturned teacup (Order) with its handle
+        addM(root, new THREE.CylinderGeometry(2.8, 3.4, h, 28), whiteM, b.x, y0 + h / 2, b.z); addM(root, new THREE.CylinderGeometry(3.43, 3.43, 0.18, 28), blueM, b.x, y0 + 0.2, b.z);
+        const hd = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.14, 8, 16, Math.PI), whiteM); hd.position.set(b.x + 3.25, y0 + h * 0.5, b.z); hd.rotation.z = -Math.PI / 2; root.add(hd); }
+      else { addM(root, new THREE.CylinderGeometry(2.85, 3.4, h, 24), clayM, b.x, y0 + h / 2, b.z); addM(root, new THREE.CylinderGeometry(3.55, 3.55, 0.35, 24), clayM, b.x, y0 + 0.17, b.z); } } // an upturned pot (Coven)
   }
-  // giant grass blades all around (you are tiny), the diorama of José and its two giant children
+  // the rooms' trims: a blue rim around the saucer, a terracotta lip around the pot
+  for (const b of M.BLOCKS) if (b.k === 'plat') { const tm = b.z < 0 ? blueM : lam0({ color: 0x8a4428 });
+    for (const s of [-1, 1]) { addM(root, new THREE.BoxGeometry(b.w + 0.2, 0.2, 0.3), tm, b.x, b.y1 - 0.06, b.z + s * b.d / 2); addM(root, new THREE.BoxGeometry(0.3, 0.2, b.d + 0.2), tm, b.x + s * b.w / 2, b.y1 - 0.06, b.z); } }
+  // leaf curtains: strips of giant leaves hanging over the doors from the hollow (they sway)
+  const leafT = canvasTex(256, (g, S, w) => { g.clearRect(0, 0, w, S); for (let k = 0; k < 10; k++) { const x = 6 + k * 27, y = (k % 3) * 10; g.fillStyle = ['#4f8f30', '#6aac3e', '#5a9a36'][k % 3]; g.beginPath(); g.ellipse(x, y + 128, 30, 132, (k - 5) * 0.03, 0, 7); g.fill(); g.strokeStyle = '#2f5a1e'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y + 2); g.lineTo(x, y + 250); g.stroke(); } g.fillStyle = '#4f8f30'; g.fillRect(0, 0, w, 40); });
+  const leafM = new THREE.MeshLambertMaterial({ map: leafT, alphaTest: 0.5, side: THREE.DoubleSide }); const curtains = [];
+  for (const b of M.BLOCKS) if (b.k === 'leaf') for (const o of [-0.12, 0.12]) { const g = new THREE.PlaneGeometry(b.w + 0.6, b.y1 - b.y0 + 0.4); g.translate(0, -(b.y1 - b.y0 + 0.4) / 2, 0); const m = new THREE.Mesh(g, leafM); m.position.set(b.x + o * 4, b.y1 + 0.2, b.z + o); m.rotation.y = (b.a || 0) + (o > 0 ? Math.PI : 0); root.add(m); curtains.push(m); } // hung from the top, so they swing
+  // fairy-ring teleports: little white mushrooms around a glowing disc
+  const rings = [], tinyM = lam0({ color: 0xfff6e8 }), tinyC = [lam0({ color: 0xf4f0ff }), lam0({ color: 0xffd0e8 })];
+  for (const q of M.PADS || []) { const col = q.x < 0 ? 0x7fe8ff : 0xd9a2ff;
+    for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, rr = 1.15; addM(root, new THREE.CylinderGeometry(0.07, 0.09, 0.4, 6), tinyM, q.x + Math.cos(a) * rr, q.y + 0.2, q.z + Math.sin(a) * rr); addM(root, new THREE.SphereGeometry(0.2, 8, 5, 0, 6.29, 0, 1.6), tinyC[q.x < 0 ? 0 : 1], q.x + Math.cos(a) * rr, q.y + 0.38, q.z + Math.sin(a) * rr, 0, 1, 0.6, 1); }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.05, 28), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })); disc.rotation.x = -Math.PI / 2; disc.position.set(q.x, q.y + 0.04, q.z); root.add(disc);
+    const sp = glowSprite(col, 3.2, 0.7); sp.position.set(q.x, q.y + 1.1, q.z); root.add(sp); rings.push({ disc, sp }); }
+  // decoration on top of the root masses (out of the way of play): giant daisies for the Order, glowing violet mushrooms for the Coven
+  const daisyG = (() => { const st = new THREE.CylinderGeometry(0.08, 0.1, 2.6, 6); st.translate(0, 1.3, 0); const pe = new THREE.CylinderGeometry(1.0, 0.9, 0.08, 12); pe.translate(0, 2.65, 0); return [st, pe]; })();
+  const stemG = lam0({ color: 0x4f8f30 }), petalM = lam0({ color: 0xfdfcf6 }), heartM = lam0({ color: 0xf2c230 });
+  const glowM = new THREE.MeshLambertMaterial({ color: 0xc89aff, emissive: 0x7a3ac8, emissiveIntensity: 0.9 }), glowS = lam0({ color: 0xe8dcf0 });
+  const sprites = [];
+  for (const b of M.BLOCKS) { if (b.k !== 'rock' || b.a || b.w * b.d < 30 || b.y1 < 6) continue; const n = Math.min(5, Math.round(b.w * b.d / 60));
+    for (let k = 0; k < n; k++) { const x = b.x + (rnd() - 0.5) * (b.w - 2), z = b.z + (rnd() - 0.5) * (b.d - 2), y = b.y1 + 0.25, s = 0.8 + rnd() * 0.7;
+      if (b.x < 0) { addM(root, daisyG[0], stemG, x, y, z, 0, s, s, s); addM(root, daisyG[1], petalM, x, y, z, rnd() * 3, s, s, s); addM(root, new THREE.SphereGeometry(0.32, 10, 6), heartM, x, y + 2.7 * s, z, 0, s, 0.5 * s, s); }
+      else { addM(root, new THREE.CylinderGeometry(0.12, 0.16, 1.6, 8), glowS, x, y + 0.8 * s, z, 0, s, s, s); addM(root, new THREE.SphereGeometry(0.75, 14, 8, 0, 6.29, 0, 1.5), glowM, x, y + 1.6 * s, z, 0, s, 0.6 * s, s); if (k % 2 === 0) { const g = glowSprite(0xb070ff, 3.5 * s, 0.55); g.position.set(x, y + 1.7 * s, z); root.add(g); sprites.push(g); } } } }
+  // giant grass all around (you are tiny), José's diorama and its two giant children watching
   { const g = new THREE.PlaneGeometry(1.4, 18, 1, 4); g.translate(0, 9, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) * (1 - y / 19)); p.setZ(i, Math.pow(y / 18, 2) * 3); } g.computeVertexNormals();
-    const blades = treeRing(root, g, lam0({ color: 0x6aaa3a, side: THREE.DoubleSide }), 140, 38, 70, 0.6, 1.4); blades.material.color.setHex(0x6aaa3a); }
-  const pollen = motes(root, 80, 0xfff0b0, [M.W, 0.5, 9, M.D], 0.25, 0.85);
-  await loadProps(['jose/mush', 'jose/maya', 'jose/espen', 'deco/crate_A_big', 'deco/crate_B_big', 'kn/lantern'], P.onProgress);
-  const { put, fit } = putter(root);
-  put('jose/mush', 0, 0, -M.D - 26, 0.075, 0);
-  put('jose/maya', -48, 0, M.D + 34, 0.085, Math.PI + 0.5); put('jose/espen', 48, 0, M.D + 34, 0.085, Math.PI - 0.5);
-  let ci = 0; for (const b of M.BLOCKS) if (b.k === 'crate') fit(ci++ % 2 ? 'deco/crate_B_big' : 'deco/crate_A_big', b);
-  for (const s of [-1, 1]) for (const z of [-18, -6, 6, 18]) put('kn/lantern', s * (sx + 1.1), 0, z, 1.1);
-  return { centre: new THREE.Vector3(0, 8.6, 0), crystal: 0xffb0e0, update(dt, t) { pollen.update(t); } };
+    treeRing(root, g, lam0({ color: 0x6aaa3a, side: THREE.DoubleSide }), 160, 60, 95, 0.6, 1.5); }
+  const pollen = motes(root, 70, 0xfff0b0, [M.W * 0.5, 0.5, 9, M.D], 0.25, 0.85), spores = motes(root, 50, 0xc890ff, [M.W * 0.5, 0.5, 8, M.D], 0.25, 0.8);
+  pollen.pts.position.x = -M.W * 0.5; spores.pts.position.x = M.W * 0.5;
+  await loadProps(['jose/mush', 'jose/maya', 'jose/espen'], P.onProgress);
+  const { put } = putter(root);
+  put('jose/mush', 0, 0, -M.D - 30, 0.085, 0);
+  put('jose/maya', -62, 0, M.D + 40, 0.095, Math.PI + 0.5); put('jose/espen', 62, 0, M.D + 40, 0.095, Math.PI - 0.5);
+  return { centre: new THREE.Vector3(0, 8.6, 0), crystal: 0xffb0e0, update(dt, t) { pollen.update(t); spores.update(t);
+    for (const [i, c] of curtains.entries()) c.rotation.x = Math.sin(t * 1.3 + i) * 0.04;
+    for (const [i, r] of rings.entries()) { const k = 0.5 + 0.5 * Math.sin(t * 3 + i); r.disc.material.opacity = 0.3 + 0.3 * k; r.sp.material.opacity = 0.45 + 0.35 * k; }
+    for (const [i, g] of sprites.entries()) g.material.opacity = 0.4 + 0.2 * Math.sin(t * 1.7 + i); } };
 }
 
 /* =================== MAP · FROSTSPIRE =================== */

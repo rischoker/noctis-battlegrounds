@@ -442,7 +442,7 @@ $('join').onclick=()=>$('join').classList.toggle('big');
 $('maps').onclick=e=>{const b=e.target.closest('[data-map]');if(b){socket.emit('host:config',{map:b.dataset.map});mapPrev(b.dataset.map,3500);}};
 const MAP_INFO={castle:'Sunset castle: a keep in the middle, a long balcony and tight galleries.',library:'Candle-lit library: shelves, reading galleries and the great orb.',harbor:'Night harbour: docks, a ship in the canal and two watchtowers.',
   grove:'A forest village of tree houses around the Great Stump.',hollow:'A haunted cabin, a graveyard and a glowing pumpkin patch.',shrine:'Mossy temple ruins under the gaze of the old forest statue.',
-  mushroom:'You are tiny! Climb giant mushrooms among acorns and buttons.',frost:'An icy pass under the aurora: a frozen pond and a high ridge.'};
+  mushroom:'You are tiny in a garden: three routes, the teacup and the flowerpot rooms, fairy-ring teleports and leaf curtains around the giant mushroom.',frost:'An icy pass under the aurora: a frozen pond and a high ridge.'};
 let prevT=null;
 function mapPrev(id,ms){const el=$('mapPrev');clearTimeout(prevT);if(!id){el.classList.remove('on');return;}const m=(H.cfg.maps||[]).find(x=>x.id===id);
   el.querySelector('img').src='maps/'+id+'.webp';el.querySelector('b').textContent=(m?m.name:id).toUpperCase();el.querySelector('span').textContent=MAP_INFO[id]||'';el.classList.add('on');if(ms)prevT=setTimeout(()=>el.classList.remove('on'),ms);}
@@ -569,7 +569,7 @@ function paintSides(){const ffa=H.cfg.mode==='ffa';
   $('mA').textContent=H.score.A;$('mB').textContent=H.score.B;
   for(const t of ['A','B']){const el=$('rows'+t);el.innerHTML='';[...H.players.values()].filter(p=>p.team===t).sort((a,b)=>(b.k||0)-(a.k||0)).forEach(p=>{
     const d=document.createElement('div');d.className='prow'+(p.alive?'':' dead');d.innerHTML=`<span>${esc(p.name)}${p.bot?' <small style="color:#9aa6b2">BOT</small>':''}</span><span class="kd">${p.k||0} / ${p.d||0}</span><div class="hp"><i style="width:${clamp(p.hp,0,100)}%;background:${TEAM[t].color}"></i></div>`;el.appendChild(d);});}}
-const COL={wall:'#a99f90',low:'#5b6670',crate:'#6b4a33',barrel:'#6b4a33',pillar:'#bdb3a3',stair:'#7d6e98',plat:'#6b5a96',roof:'#5e4f8c',parapet:'#d8cfc0',shelf:'#7a4a2a',column:'#d8d0c4',pedestal:'#8c84a8',table:'#8a6040',
+const COL={rock:'#3d4636',leaf:'#4f9a3a',cup:'#e8e2d6',cupx:'#e8e2d6',wall:'#a99f90',low:'#5b6670',crate:'#6b4a33',barrel:'#6b4a33',pillar:'#bdb3a3',stair:'#7d6e98',plat:'#6b5a96',roof:'#5e4f8c',parapet:'#d8cfc0',shelf:'#7a4a2a',column:'#d8d0c4',pedestal:'#8c84a8',table:'#8a6040',
   dock:'#4a3a2c',hull:'#3e2a1e',rail:'#a07850',cabin:'#b08a60',mast:'#6a4a30',shed:'#8a4a3a',tower:'#bdb3a3',
   stump:'#7a5534',trunk:'#5a3a22',hut:'#9a7448',log:'#6a4a30',rock:'#6f7d6c',bush:'#3f7a3a',tree:'#3a2a1e',porch:'#6a5030',grave:'#8a8a96',crypt:'#6a6a7a',pumpkin:'#d9822b',fence:'#5a4a3a',well:'#707070',
   dais:'#9aa89a',ruin:'#8a9a86',stem:'#d8c8a8',cap:'#c0392b',acorn:'#8a5a2a',nut:'#7a4a20',button:'#c8a060',pebble:'#8a8a8a',crystal:'#9fe8ff',snowwall:'#dfe8f0',ice:'#a8d8f0',snow:'#eef4f8',pine:'#2f5a3a'};
@@ -579,7 +579,12 @@ function drawMap(now){const g=mg;g.clearRect(0,0,map.width,map.height);
   if(H.cfg.mode!=='ffa'){g.fillStyle='#2ee6d61a';g.fillRect(mx(-A.W),mz(-A.D),(A.W-sx+3)*MS,2*A.D*MS);g.fillStyle='#ff46551a';g.fillRect(mx(sx-3),mz(-A.D),(A.W-sx+3)*MS,2*A.D*MS);}
   g.strokeStyle='#ffffff10';g.lineWidth=1;for(let x=-A.W;x<=A.W;x+=4){g.beginPath();g.moveTo(mx(x),mz(-A.D));g.lineTo(mx(x),mz(A.D));g.stroke();}for(let z=-A.D;z<=A.D;z+=4){g.beginPath();g.moveTo(mx(-A.W),mz(z));g.lineTo(mx(A.W),mz(z));g.stroke();}
   // blocks, lower first; high walkable floors in violet
-  for(const b of A.BLOCKS.filter(b=>b.k!=='outer').sort((p,q)=>p.y1-q.y1)){g.fillStyle=COL[b.k]||'#a99f90';g.fillRect(mx(b.x-b.w/2),mz(b.z-b.d/2),b.w*MS,b.d*MS);}
+  g.save();g.beginPath();g.rect(mx(-A.W),mz(-A.D),2*A.W*MS,2*A.D*MS);g.clip();
+  for(const b of A.BLOCKS.filter(b=>b.k!=='outer').sort((p,q)=>p.y1-q.y1)){g.fillStyle=COL[b.k]||'#a99f90';
+    if(b.a){g.save();g.translate(mx(b.x),mz(b.z));g.rotate(-b.a);g.fillRect(-b.w/2*MS,-b.d/2*MS,b.w*MS,b.d*MS);g.restore();}else g.fillRect(mx(b.x-b.w/2),mz(b.z-b.d/2),b.w*MS,b.d*MS);}
+  g.restore();
+  // fairy-ring teleports: linked rings pulse together
+  if(A.PADS)for(const q of A.PADS){const k=.5+.5*Math.sin(now/260);g.strokeStyle=q.x<0?'#7fe8ff':'#d9a2ff';g.lineWidth=3;g.globalAlpha=.55+.45*k;g.beginPath();g.arc(mx(q.x),mz(q.z),(1+k*.25)*MS,0,7);g.stroke();g.globalAlpha=1;}
   g.strokeStyle='#ece8e1';g.lineWidth=3;g.strokeRect(mx(-A.W),mz(-A.D),2*A.W*MS,2*A.D*MS);
   // objectives
   const o=H.obj||{};

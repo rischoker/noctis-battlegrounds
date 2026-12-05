@@ -4,12 +4,15 @@
 // © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). All rights reserved.
 (function (root) {
   const R = 0.45, BODY_H = 1.7, STEP = 0.45, G = 22;
-  const WALK = new Set(['plat', 'roof', 'dock', 'hull', 'dais', 'stump', 'cap', 'button', 'porch']);
+  const WALK = new Set(['plat', 'roof', 'dock', 'hull', 'dais', 'stump', 'cap', 'button', 'porch', 'cup', 'cupx']);
+  // leaf curtains: you walk and shoot through them, but they block the view (bots and name tags too)
+  const SOFT = new Set(['leaf']);
 
   function makeMap(def) {
     const BASE = def.base || 0;
     const BLOCKS = [], DOORS = []; let DOOR_H = def.doorH || 4.2;
-    const B = (x, z, w, d, y1, k, y0 = BASE) => { const b = { x, z, w, d, y0, y1, h: y1, k }; BLOCKS.push(b); return b; };
+    // a = rotation about y (radians) for diagonal pieces; most blocks are axis-aligned
+    const B = (x, z, w, d, y1, k, y0 = BASE, a = 0) => { const b = { x, z, w, d, y0, y1, h: y1, k }; if (a) { b.a = a; b.c = Math.cos(a); b.s = Math.sin(a); } BLOCKS.push(b); return b; };
     const both = (x, z, w, d, y1, k, y0 = BASE) => { const b = B(x, z, w, d, y1, k, y0); if (Math.abs(x) > 1e-6) B(-x, z, w, d, y1, k, y0); return b; };
     function wallX(z, x0, x1, gaps, y1, k = 'wall', t = 1, y0 = BASE) {
       let cur = x0;
@@ -32,15 +35,19 @@
       for (let i = 0; i < n; i++) { const b = (mirror ? both : B)(x, z0 + dir * (i + 0.5) * run, width, run, +(yStart + rise * (i + 1)).toFixed(3), 'stair');
         if (i === 0) { b.foot = yStart; if (mirror) BLOCKS[BLOCKS.length - 1].foot = yStart; } }
     }
-    def.build({ B, both, wallX, wallZ, stairsX, stairsZ, setDoorH: h => { DOOR_H = h; } });
+    // rotational twin: the same piece turned 180° about the centre (maps that are fair by rotation, not by mirror)
+    const twin = (x, z, w, d, y1, k, y0 = BASE, a = 0) => { const b = B(x, z, w, d, y1, k, y0, a); if (Math.abs(x) > 1e-6 || Math.abs(z) > 1e-6) b.tw = B(-x, -z, w, d, y1, k, y0, a); return b; };
+    def.build({ B, both, twin, wallX, wallZ, stairsX, stairsZ, setDoorH: h => { DOOR_H = h; } });
     const W = def.W, D = def.D;
+    const PADS = []; for (const [x1, z1, x2, z2] of def.TP || []) { const i = PADS.length; PADS.push({ x: x1, z: z1, y: BASE, to: i + 1 }, { x: x2, z: z2, y: BASE, to: i }); }
 
     /* ---------- physics ---------- */
-    const inRect = (b, x, z, m) => Math.abs(x - b.x) <= b.w / 2 + m && Math.abs(z - b.z) <= b.d / 2 + m;
+    const inRect = (b, x, z, m) => { if (!b.a) return Math.abs(x - b.x) <= b.w / 2 + m && Math.abs(z - b.z) <= b.d / 2 + m;
+      const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.c - dz * b.s) <= b.w / 2 + m && Math.abs(dx * b.s + dz * b.c) <= b.d / 2 + m; };
     // highest floor under (x,z) you can stand on from height y (step-up allowed)
     function groundAt(x, z, y = BASE, m = 0.15) {
       let g = BASE;
-      for (const b of BLOCKS) if (b.y1 <= y + STEP && b.y1 > g && inRect(b, x, z, m)) g = b.y1;
+      for (const b of BLOCKS) if (b.y1 <= y + STEP && b.y1 > g && !SOFT.has(b.k) && inRect(b, x, z, m)) g = b.y1;
       return g;
     }
     // push a body (circle, BODY_H tall, feet at p.y) out of every box it overlaps
@@ -48,8 +55,16 @@
       const y = p.y == null ? BASE : p.y;
       for (let it = 0; it < 3; it++) {
         for (const b of BLOCKS) {
-          if (b.y1 <= y + STEP || b.y0 >= y + BODY_H) continue;
+          if (b.y1 <= y + STEP || b.y0 >= y + BODY_H || SOFT.has(b.k)) continue;
           const hw = b.w / 2, hd = b.d / 2;
+          if (b.a) { // rotated box: push out in its own frame, then turn the push back
+            const ox = p.x - b.x, oz = p.z - b.z, lx = ox * b.c - oz * b.s, lz = ox * b.s + oz * b.c;
+            const cx = Math.max(-hw, Math.min(lx, hw)), cz = Math.max(-hd, Math.min(lz, hd)); let ex = lx - cx, ez = lz - cz; const d2 = ex * ex + ez * ez;
+            if (d2 >= r * r) continue;
+            let px, pz; if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (r - d) / d; px = ex * k; pz = ez * k; }
+            else { const qx = hw + r - Math.abs(lx), qz = hd + r - Math.abs(lz); if (qx < qz) { px = Math.sign(lx || 1) * qx; pz = 0; } else { px = 0; pz = Math.sign(lz || 1) * qz; } }
+            p.x += px * b.c + pz * b.s; p.z += -px * b.s + pz * b.c; continue;
+          }
           const cx = Math.max(b.x - hw, Math.min(p.x, b.x + hw)), cz = Math.max(b.z - hd, Math.min(p.z, b.z + hd));
           const dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
           if (d2 >= r * r) continue;
@@ -66,20 +81,31 @@
       p.x += mx; p.z += mz; collide(p);
       const wasGround = p.onGround !== false;
       p.vy -= G * dt; let ny = p.y + p.vy * dt;
-      if (p.vy > 0) for (const b of BLOCKS) if (b.y0 >= p.y + BODY_H - 0.05 && b.y0 < ny + BODY_H && inRect(b, p.x, p.z, -0.1)) { ny = b.y0 - BODY_H; p.vy = 0; }
+      if (p.vy > 0) for (const b of BLOCKS) if (!SOFT.has(b.k) && b.y0 >= p.y + BODY_H - 0.05 && b.y0 < ny + BODY_H && inRect(b, p.x, p.z, -0.1)) { ny = b.y0 - BODY_H; p.vy = 0; }
       const g = groundAt(p.x, p.z, Math.max(p.y, ny), 0.3); // generous footing so short, steep steps climb smoothly
       if (ny <= g || (wasGround && p.vy <= 0 && p.y - g < 0.5 && p.y - g >= 0)) { p.y = g; p.vy = 0; p.onGround = true; }
       else { p.y = ny; p.onGround = false; }
+      // teleport pads (fairy rings): stepping in sends you to the linked ring; you must leave the arrival ring before it works again
+      if (PADS.length) {
+        if (p.tpLock != null && Math.hypot(p.x - PADS[p.tpLock].x, p.z - PADS[p.tpLock].z) > 1.5) p.tpLock = null;
+        for (let i = 0; i < PADS.length; i++) { const q = PADS[i]; if (p.tpLock === i || Math.abs(p.y - q.y) > 0.6 || Math.hypot(p.x - q.x, p.z - q.z) > 0.9) continue;
+          const t = PADS[q.to]; p.x = t.x; p.z = t.z; p.y = t.y; p.vy = 0; p.onGround = true; p.tpLock = q.to; p.tpEv = (p.tpEv || 0) + 1; break; }
+      }
       return p;
     }
+    // the server accepts a jump from one ring to its partner
+    function tpOK(x0, z0, x1, z1) { for (const q of PADS) { const t = PADS[q.to]; if (Math.hypot(x0 - q.x, z0 - q.z) < 3 && Math.hypot(x1 - t.x, z1 - t.z) < 3) return true; } return false; }
 
     /* ---------- line of fire ---------- */
-    function ray3(ox, oy, oz, dx, dy, dz, maxT) {
+    // sight = true: leaf curtains block (vision); false: spells pass through them
+    function ray3(ox, oy, oz, dx, dy, dz, maxT, sight = false) {
       let best = maxT;
       if (dy < -1e-6) { const t = (BASE - oy) / dy; if (t >= 0 && t < best) best = t; }
-      const o = [ox, oy, oz], d = [dx, dy, dz];
       for (const b of BLOCKS) {
-        const mn = [b.x - b.w / 2, b.y0, b.z - b.d / 2], mx = [b.x + b.w / 2, b.y1, b.z + b.d / 2];
+        if (!sight && SOFT.has(b.k)) continue;
+        let o, d, mn, mx;
+        if (b.a) { const rx = ox - b.x, rz = oz - b.z; o = [rx * b.c - rz * b.s, oy, rx * b.s + rz * b.c]; d = [dx * b.c - dz * b.s, dy, dx * b.s + dz * b.c]; mn = [-b.w / 2, b.y0, -b.d / 2]; mx = [b.w / 2, b.y1, b.d / 2]; }
+        else { o = [ox, oy, oz]; d = [dx, dy, dz]; mn = [b.x - b.w / 2, b.y0, b.z - b.d / 2]; mx = [b.x + b.w / 2, b.y1, b.z + b.d / 2]; }
         let t0 = 0, t1 = best, ok = true;
         for (let i = 0; i < 3 && ok; i++) {
           if (Math.abs(d[i]) < 1e-9) { if (o[i] < mn[i] || o[i] > mx[i]) ok = false; continue; }
@@ -92,7 +118,7 @@
     }
     function los(ax, ay, az, bx, by, bz) {
       const dx = bx - ax, dy = by - ay, dz = bz - az, L = Math.hypot(dx, dy, dz) || 1;
-      return ray3(ax, ay, az, dx / L, dy / L, dz / L, L) >= L - 0.05;
+      return ray3(ax, ay, az, dx / L, dy / L, dz / L, L, true) >= L - 0.05;
     }
     // hitboxes (feet at y): body cylinder, and a "head" cylinder that covers the face and the hat
     const HB0 = { r: 0.44, bodyTop: 1.22, headR: 0.42, headTop: 2.2 }, HB = HB0, HBC = { r: 0.48, bodyTop: 0.88, headR: 0.42, headTop: 1.86 };
@@ -144,6 +170,9 @@
         if (a === b) continue; const d = Math.hypot(a.x - b.x, a.z - b.z); if (d > (a.st || b.st ? 4.2 : 2.9) || Math.abs(a.y - b.y) > 1.2) continue;
         if (walkable(a, b)) a.nb.push(b.i);
       }
+      for (const q of PADS) { const t = PADS[q.to]; let a = null, b = null, da = 9, db = 9;
+        for (const n of nodes) { const d1 = Math.hypot(n.x - q.x, n.z - q.z) + Math.abs(n.y - q.y), d2 = Math.hypot(n.x - t.x, n.z - t.z) + Math.abs(n.y - t.y); if (d1 < da) { da = d1; a = n; } if (d2 < db) { db = d2; b = n; } }
+        if (a && b) { a.nb.push(b.i); (a.tp = a.tp || new Set()).add(b.i); } }
       NAV = nodes; return NAV;
     }
     function nearestNode(x, z, y) {
@@ -159,7 +188,7 @@
       while (open.size && guard++ < 5000) {
         let cur = -1, cf = 1e9; for (const i of open) { const f = g.get(i) + h(N[i]); if (f < cf) { cf = f; cur = i; } }
         if (cur === to.i) break; open.delete(cur);
-        for (const j of N[cur].nb) { const c = g.get(cur) + Math.hypot(N[j].x - N[cur].x, N[j].z - N[cur].z) + Math.abs(N[j].y - N[cur].y);
+        for (const j of N[cur].nb) { const c = g.get(cur) + (N[cur].tp && N[cur].tp.has(j) ? 1.5 : Math.hypot(N[j].x - N[cur].x, N[j].z - N[cur].z) + Math.abs(N[j].y - N[cur].y));
           if (c < (g.has(j) ? g.get(j) : 1e9)) { g.set(j, c); prev.set(j, cur); open.add(j); } }
       }
       if (!prev.has(to.i)) return [];
@@ -167,10 +196,11 @@
     }
 
 
+    for (const q of PADS) q.y = groundAt(q.x, q.z, BASE + 0.3);
     const slowAt = p => (BASE < 0 && p.y < BASE + 0.5 ? 0.6 : 1); // wading through the harbour water
     const FFA = def.SPAWNS.A.concat(def.SPAWNS.B, def.ffa || []);
     return { id: def.id, name: def.name, theme: def.theme, W, D, BASE, R, BODY_H, STEP, G, BLOCKS, SPAWNS: def.SPAWNS, FFA, ZONE: def.ZONE, FLAGS: def.FLAGS, POI: def.POI,
-      groundAt, collide, step, ray3, los, hitWizard, rayT, buildNav, nearestNode, path, slowAt, HITBOX: { HB0, HBC, HBK, HBKC } };
+      groundAt, collide, step, ray3, los, hitWizard, rayT, buildNav, nearestNode, path, slowAt, PADS, tpOK, HITBOX: { HB0, HBC, HBK, HBKC } };
   }
 
   /* =================== MAP 1 · CASTILLO NOCTIS =================== */
@@ -412,32 +442,42 @@
   });
 
   /* =================== MAP 7 · MUSHROOM HOLLOW (you are tiny: giant mushrooms, acorns and buttons) =================== */
-  const mushroom = makeMap({ id: 'mushroom', name: 'Mushroom Hollow', theme: 'mushroom', W: 34, D: 24, base: 0,
-    build({ B, both, wallZ, stairsX, stairsZ }) {
-      const W = 34, D = 24, T = 2, OH = 10;
-      B(0, -D - T / 2, 2 * W + 2 * T, T, OH, 'outer'); B(0, D + T / 2, 2 * W + 2 * T, T, OH, 'outer');
-      B(-W - T / 2, 0, T, 2 * D, OH, 'outer'); B(W + T / 2, 0, T, 2 * D, OH, 'outer');
-      for (const s of [-1, 1]) wallZ(s * 26, -D, D, [[-14, -10], [-2, 2], [10, 14]], 3.6, 'wall', 1.2);   // fallen twigs
-      both(-30, -8, 1.4, 1.4, 1.3, 'crate'); both(-30, 8, 1.4, 1.4, 1.3, 'crate');
-      // the giant mushroom: climb the shelf fungi to its cap (King of the Hill up there)
-      B(0, 0, 2.8, 2.8, 3.6, 'stem'); B(0, 0, 9, 9, 4.0, 'cap', 3.6);
-      stairsZ(-9.3, 1, 0, 2.2, 12, 4.0 / 12, 0.4, 0, false); stairsZ(9.3, -1, 0, 2.2, 12, 4.0 / 12, 0.4, 0, false);
-      // four smaller mushrooms (platforms) with fungus steps toward the middle
-      for (const sz of [-1, 1]) {
-        both(-15, sz * 12, 1.6, 1.6, 2.0, 'stem'); both(-15, sz * 12, 5.4, 5.4, 2.4, 'cap', 2.0);
-        stairsX(-9.1, -1, sz * 12, 1.6, 8, 0.3, 0.4);
-      }
-      // acorns and a chestnut (cover), sewing buttons (low steps), pebbles
-      both(-7, -5, 1.6, 1.6, 1.9, 'acorn'); both(-7, 5, 1.6, 1.6, 1.9, 'acorn'); both(-20, -2, 1.6, 1.6, 1.9, 'acorn'); both(-12, -21, 1.6, 1.6, 1.9, 'acorn');
-      both(-21, 6, 2.6, 2.6, 2.4, 'nut'); B(0, -18.5, 2.6, 2.6, 2.4, 'nut'); B(0, 18.5, 2.6, 2.6, 2.4, 'nut');
-      both(-9, -16, 2.6, 2.6, 0.4, 'button'); both(-9, 16, 2.6, 2.6, 0.4, 'button'); both(-20, 18, 2.6, 2.6, 0.4, 'button');
-      both(-4, -13.5, 1.4, 1, 1.0, 'pebble'); both(-4, 13.5, 1.4, 1, 1.0, 'pebble'); both(-21.5, -14, 1.8, 1.2, 1.2, 'pebble'); both(-12, 0, 1.2, 1.6, 1.1, 'pebble');
+  const mushroom = makeMap({ id: 'mushroom', name: 'Mushroom Hollow', theme: 'mushroom', W: 50, D: 36, base: 0,
+    // Valorant-style layout, fair by 180° rotation: three routes from each base (north / mid / south), two raised rooms
+    // (the teacup in the north, the flowerpot in the south) each with three doors, the sunken hollow in the middle with the
+    // giant mushroom (hill on its cap), fairy-ring teleports and leaf curtains (shoot through, can't see through).
+    build({ B, twin }) {
+      const W = 50, D = 36, OH = 10, RK = 7, RH = 1.6, Q = Math.PI / 4, foot = b => { b.foot = 0; if (b.tw) b.tw.foot = 0; };
+      B(0, -D - 1, 2 * W + 4, 2, OH, 'outer'); B(0, D + 1, 2 * W + 4, 2, OH, 'outer'); B(-W - 1, 0, 2, 2 * D + 4, OH, 'outer'); B(W + 1, 0, 2, 2 * D + 4, OH, 'outer');
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(sx * W, sz * D, 11.31, 11.31, RK, 'rock', 0, Q);          // cut corners
+      twin(-47, -23, 6, 26, RK, 'rock'); twin(-47, 23, 6, 26, RK, 'rock');                                          // around the bases
+      // the two big root masses on each side (with 45° faces toward the hollow)
+      twin(-25, -16, 22, 20, RK, 'rock'); twin(-13, -19, 2, 14, RK, 'rock'); twin(-5, -15, 14, 6, RK, 'rock'); twin(-12.5, -10.5, 8.49, 4.24, RK, 'rock', 0, Q);
+      twin(-25, 16, 22, 20, RK, 'rock'); twin(-13, 19, 2, 14, RK, 'rock'); twin(-10, 15, 4, 6, RK, 'rock'); twin(-12.5, 10.5, 8.49, 4.24, RK, 'rock', 0, -Q);
+      twin(-12, -33.5, 2, 5, RK, 'rock'); twin(-12, 33.5, 2, 5, RK, 'rock');                                        // door jambs
+      // the rooms: raised floors, stairs up from the routes and from the hollow, a leaf curtain over each hollow door
+      twin(0, -27, 24, 18, RH, 'plat');
+      for (let i = 0; i < 6; i++) { const y = +(RH * (i + 1) / 6).toFixed(3);
+        const s1 = twin(-17.5 + i, -28.5, 1, 5, y, 'stair'), s2 = twin(-17.5 + i, 28.5, 1, 5, y, 'stair'), s3 = twin(5, -12.5 - i, 6, 1, y, 'stair');
+        if (i === 0) for (const b of [s1, s2, s3]) foot(b); }
+      twin(5, -12, 6, 0.3, 3.6, 'leaf');
+      // the giant mushroom: a flat cap on a stem, two fungus flights climb to its rim
+      B(0, 0, 3.2, 3.2, 4.0, 'stem'); B(0, 0, 10, 6, 4.4, 'cap', 4.0); B(0, 0, 6, 10, 4.4, 'cap', 4.0); B(0, 0, 8.4, 8.4, 4.4, 'cap', 4.0);
+      for (let i = 0; i < 11; i++) { const b = twin(-2.4 + (i + 0.5) * 0.45, -6.3, 0.45, 2.6, +(0.4 * (i + 1)).toFixed(2), 'stair'); if (i === 0) foot(b); }
+      // cover: acorns, chestnuts, pebbles (some turned), a button step; the teacup / the upturned pot to jump on in the rooms
+      twin(-40, -20, 1.6, 1.6, 1.9, 'acorn'); twin(-40, 18, 2.6, 2.6, 2.4, 'nut');
+      twin(-32, -31, 1.6, 1.6, 1.9, 'acorn'); twin(-19, -34, 1.8, 1.2, 1.1, 'pebble', 0, 0.5);
+      twin(-30, 3, 1.6, 1.6, 1.9, 'acorn'); twin(-19, 3.5, 2.6, 2.6, 0.4, 'button'); twin(-33, -3, 1.8, 1.2, 1.2, 'pebble', 0, -0.6);
+      twin(-28, 31, 2.6, 2.6, 2.4, 'nut'); twin(-22, 28, 1.6, 1.6, 1.9, 'acorn');
+      twin(-9, -2, 1.6, 1.6, 1.9, 'acorn'); twin(-6, -8.5, 2, 1.2, 1.2, 'pebble', 0, 0.6);
+      twin(-3, -28, 5, 5, RH + 1.1, 'cup', RH); twin(-3, -28, 6.4, 3.4, RH + 1.1, 'cupx', RH); twin(-3, -28, 3.4, 6.4, RH + 1.1, 'cupx', RH); twin(8, -31, 1.6, 1.6, RH + 1.9, 'acorn', RH); twin(-8, -21, 2.6, 2.6, RH + 2.4, 'nut', RH); twin(-2, -20.6, 1.8, 1.2, RH + 1.2, 'pebble', RH, 0.4);
     },
-    SPAWNS: { A: [[-29.5, -4], [-29.5, 0], [-29.5, 4], [-31, -2], [-31, 2], [-29.5, -14], [-29.5, 14], [-31, 6]],
-              B: [[29.5, 4], [29.5, 0], [29.5, -4], [31, 2], [31, -2], [29.5, 14], [29.5, -14], [31, -6]] },
-    ffa: [[-15, -12], [15, 12], [-15, 12], [15, -12], [0, -14], [0, 14], [-9, 0], [9, 0], [-20, -20], [20, 20], [-18, 2], [18, -2]],
-    ZONE: { x: 0, z: 0, r: 3.8, y: 4.0 }, FLAGS: { A: [-31.5, 0], B: [31.5, 0] },
-    POI: [[0, 0, 4.0], [-15, -12, 2.4], [15, -12, 2.4], [-15, 12, 2.4], [15, 12, 2.4], [0, -14, 0], [0, 14, 0], [-9, 0, 0], [9, 0, 0], [-19, 0, 0], [19, 0, 0]],
+    TP: [[-24, -29, -24, -3], [24, 29, 24, 3]],
+    SPAWNS: { A: [[-47, -6], [-47, -2], [-47, 2], [-47, 6], [-45.5, -4], [-45.5, 0], [-45.5, 4], [-48.5, 0]],
+              B: [[47, 6], [47, 2], [47, -2], [47, -6], [45.5, 4], [45.5, 0], [45.5, -4], [48.5, 0]] },
+    ffa: [[-40, -30], [40, 30], [-29, -30], [29, 30], [-28, 1], [28, -1], [-30, 31], [30, -31], [-9, 5], [9, -5], [-40, 8], [40, -8]],
+    ZONE: { x: 0, z: 0, r: 4.5, y: 4.4 }, FLAGS: { A: [-47, 0], B: [47, 0] },
+    POI: [[0, 0, 4.4], [0, -27, 1.6], [0, 27, 1.6], [-24, -29, 0], [24, 29, 0], [-25, 0, 0], [25, 0, 0], [-28, -31, 0], [28, 31, 0], [-28, 31, 0], [28, -31, 0], [-8, -6, 0], [8, 6, 0]],
   });
 
   /* =================== MAP 8 · FROSTSPIRE (an icy pass under the aurora) =================== */

@@ -769,7 +769,8 @@ io.on('connection', socket => {
     const allowed = RULES.speed * dt * 1.5 + 0.4 + (me.burstT > 0 ? RULES.blink.dist + 0.5 : 0);
     const dist = Math.hypot(x - me.x, z - me.z);
     let corr = false;
-    if (dist > allowed) { const k = allowed / dist; x = me.x + (x - me.x) * k; z = me.z + (z - me.z) * k; corr = true; }
+    if (dist > allowed && MAP(room).tpOK(me.x, me.z, x, z)) { /* stepped into a fairy ring */ }
+    else if (dist > allowed) { const k = allowed / dist; x = me.x + (x - me.x) * k; z = me.z + (z - me.z) * k; corr = true; }
     const M = MAP(room);
     let y = Math.max(M.BASE, Number(d.y) || 0);
     const p = M.collide({ x, z, y });

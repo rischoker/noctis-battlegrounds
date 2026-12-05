@@ -914,7 +914,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
     if(S.moving){const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw);const sp=(S.rules?S.rules.speed:6.2)*(S.crouch?(S.rules&&S.rules.crouchSpeed||.5):1)*A.slowAt(S.pos)*dt;const vx=fx*mz-fz*mx,vz=fz*mz+fx*mx;S.moveYaw=Math.atan2(vx,vz);S.mvx=vx*sp;S.mvz=vz*sp;}else{S.mvx=S.mvz=0;}
     if(IN.lookId!==null&&!IN.holdFire){const pn=performance.now();if(pn-IN.stillT>280&&pn-IN.tapT>280)IN.holdFire=true;}
     if(IN.fire||IN.holdFire)tryCast();
-    A.step(S.pos,S.mvx||0,S.mvz||0,dt);S.y=S.pos.y;
+    A.step(S.pos,S.mvx||0,S.mvz||0,dt);S.y=S.pos.y;if((S.pos.tpEv||0)!==(S.tpSeen||0)){S.tpSeen=S.pos.tpEv;SFX.blink();const f=$('uflash');f.style.background='#b7f0ff';f.classList.remove('on');void f.offsetWidth;f.classList.add('on');}
     // landing + footsteps (not while crouch-walking: sneaking is silent)
     {const g=S.pos.onGround;if(g&&!S.wasGround&&S.airT>.3)SFX.land();S.airT=g?0:(S.airT||0)+dt;S.wasGround=g;
      if(g&&S.moving&&!S.crouch){S.stepD=(S.stepD||0)+Math.hypot(S.mvx||0,S.mvz||0);if(S.stepD>1.75){S.stepD=0;SFX.step();}}}
@@ -926,7 +926,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
     if(e.n===S.n){e.x=S.pos.x;e.z=S.pos.z;e.y=S.y;e.alive=S.alive;S.castFace=Math.max(0,(S.castFace||0)-dt);e.ry=S.castFace>0?S.faceYaw:S.moving&&S.moveYaw!=null?S.moveYaw:S.yaw;e.moving=S.moving;}
     else{const b=e.buf;if(!b.length){e.g.visible=false;continue;}let a=b[0],c=b[b.length-1];
       for(let i=0;i<b.length-1;i++)if(b[i].t<=renderT&&b[i+1].t>=renderT){a=b[i];c=b[i+1];break;}
-      const k=c.t>a.t?clamp((renderT-a.t)/(c.t-a.t),0,1.2):1;const ox=e.x,oz=e.z;e.x=a.x+(c.x-a.x)*k;e.z=a.z+(c.z-a.z)*k;
+      const k=Math.hypot(c.x-a.x,c.z-a.z)>5?(renderT>=c.t?1:0):c.t>a.t?clamp((renderT-a.t)/(c.t-a.t),0,1.2):1; /* a teleport: jump, don't slide through the wall */const ox=e.x,oz=e.z;e.x=a.x+(c.x-a.x)*k;e.z=a.z+(c.z-a.z)*k;
       let dr=c.ry-a.ry;dr=Math.atan2(Math.sin(dr),Math.cos(dr));e.ry=a.ry+dr*k;e.y=(a.y||0)+((c.y||0)-(a.y||0))*Math.min(1,k);e.air=!!(c.f&16);e.crouch=!!(c.f&32);e.moving=!!(c.f&2);e.vx=e.vx*.8+(e.x-ox)/Math.max(dt,1e-3)*.2;e.vz=e.vz*.8+(e.z-oz)/Math.max(dt,1e-3)*.2;}
     e.g.visible=(e.alive||e.w._deadT>0)&&(e.n===S.n||!S.alive||Math.hypot(e.x-camera.position.x,e.z-camera.position.z)>2.6);const moved=Math.hypot(e.x-e.g.position.x,e.z-e.g.position.z);e.g.position.set(e.x,e.y||0,e.z);
     let d=e.ry-e.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));e.g.rotation.y+=d*Math.min(1,dt*12);
