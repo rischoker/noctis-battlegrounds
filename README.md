@@ -94,7 +94,7 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **Mushroom Hollow:** los magos son diminutos: hongo gigante con escalones de hongo repisa (colina en el sombrero), cuatro hongos más pequeños, bellotas, castañas y botones; al fondo el diorama del bosque y los niños gigantes Maya y Espen.
 - **Frostspire:** paso helado bajo la aurora: estanque congelado con agujas de hielo (colina), cornisa alta al norte, pinos nevados y nieve cayendo.
 - Modelos de José Saavedra (árbol-casa élfico, estatua del bosque, cabaña, diorama y niños): convertidos a GLB con `meshopt` + texturas WebP (≈1,4 MB en total) en `public/assets/jose/`; se decodifican con `vendor/three/addons/libs/meshopt_decoder.module.js`.
-- **Vista previa:** en el lobby del proyector, al pasar el puntero sobre un mapa (o al tocarlo) sale una tarjeta con el mapa **girando** (WebP animado de 36 cuadros, `public/maps/<id>.webp`, ~1,5 MB los 8; solo el proyector los descarga, y solo al pasar el puntero) y una descripción. Se regeneran con `public/_laborbit.html` (página de laboratorio, no va al repo).
+- **Vista previa:** en el lobby del proyector, al pasar el puntero sobre un mapa (o al tocarlo) sale una tarjeta con el mapa **girando** despacio (WebP animado de 60 cuadros, una vuelta cada ~7 s, `public/maps/<id>.webp`, ~2,4 MB los 8; solo el proyector los descarga, y solo al pasar el puntero) y una descripción. Se regeneran con `public/_laborbit.html` (página de laboratorio, no va al repo).
 - Decoración: KayKit Medieval Hexagon (Kay Lousberg, CC0) y Kenney (CC0).
 
 ## Pendiente (siguientes versiones)
@@ -118,6 +118,9 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **Lobby del proyector = cámara mística** (`public/lib/chamber.js`): biblioteca circular con estantes hasta el techo, dos galerías con barandas, escalera de caracol, orbes de luz flotando, libros volando, polvo en el haz de luz que cae sobre el círculo rúnico donde está Noctis. Los magos forman dos arcos; la fila de atrás sobre una grada de piedra con el borde del color de su orden. Todo es procedural (texturas en canvas, pocas luces) para el PC de la oficina. La intro y el podio final usan la misma sala.
 - **Teletransporte:** dos segundos antes de FIGHT cada mago se vuelve un haz de luz del color de su orden y sale disparado hacia arriba; el mapa táctico aparece cuando terminan los haces.
 - **Salto animado:** impulso (se estira, brazos arriba) → recoge las piernas → baja estirando las piernas con los brazos abiertos → aterriza agachándose. Se calcula con la velocidad vertical real, así que también se ve en los demás jugadores.
+- **Escala del proyector:** toda la interfaz (botones, QR, marcador, tablas, globos de Noctis, fichas de los jugadores) mantiene la misma proporción en cualquier pantalla: está diseñada a 2560×1440 y se reduce o amplía con `--k` (CSS `zoom`), así que en 1080p o con escalado de Windows se ve igual que en la pantalla 2K.
+- **QR grande:** al pasar el puntero sobre el QR (o tocarlo en la pantalla táctil) se amplía ×2,2 para escanearlo desde el fondo del salón.
+- **Túnica:** los costados y el cinturón ya no siguen a los brazos (el peso del brazo se calcula por distancia al hueso, no por altura), así que no se deforman al levantar los brazos.
 - **Capa:** la parte que cuelga se envuelve hacia la espalda y los lados ya no siguen al hueso de la capa, para que no crucen por delante de la túnica al correr.
 
 ## Autoría y créditos

@@ -548,9 +548,11 @@ const CRIG=(()=>{
         if(y<=chain[0][1]){addw('pelvis',k);return;}for(let c=0;c<chain.length-1;c++){const [a,ya]=chain[c],[b,yb]=chain[c+1];if(y<=yb){const t=(y-ya)/(yb-ya);addw(a,k*(1-t));addw(b,k*t);return;}}addw('Head',k);};
       if(kind==='cape'){const d=SD?SD.S[i]:0,bk=SD?.25+.75*SD.B[i]:1,w2=ss(.12,.24,d)*bk,w1=ss(.015,.1,d)*(1-ss(.12,.24,d))*bk,top=1-w1-w2;addw('spine_03',.6*top);addw('neck_01',.4*top);addw('cape_1',w1);addw('cape_2',w2);}
       else if(y>.47)addw('Head',1);
-      else{const arm=ss(.095,.13,Math.abs(p.x))*ss(.15,.19,y)*(1-ss(.46,.5,y));
+      else{const ta=seg(p,'upperarm_'+side,'hand_'+side),A=V(...CL0['upperarm_'+side]),B=V(...CL0['hand_'+side]),dA=p.distanceTo(A.lerp(B,ta));
+        // arm weight by distance to the arm bone line (not by height), so the robe's sides and belt stay on the body when the arms move
+        const r0=.05+.09*ss(.7,1,ta),arm=ss(.095,.125,Math.abs(p.x))*(1-ss(r0,r0+.03,dA))*(1-ss(.46,.5,y));
         const leg=(1-ss(.13,.19,y))*(1-arm)*(kind==='cloth'?.55:1);
-        if(arm>0){const t=seg(p,'upperarm_'+side,'hand_'+side);const up=1-ss(.38,.55,t),lo=ss(.38,.55,t)*(1-ss(.8,.92,t)),ha=ss(.8,.92,t);addw('upperarm_'+side,arm*up);addw('lowerarm_'+side,arm*lo);addw('hand_'+side,arm*ha);}
+        if(arm>0){const t=ta;const up=1-ss(.38,.55,t),lo=ss(.38,.55,t)*(1-ss(.8,.92,t)),ha=ss(.8,.92,t);addw('upperarm_'+side,arm*up);addw('lowerarm_'+side,arm*lo);addw('hand_'+side,arm*ha);}
         if(leg>0){const th=ss(.06,.11,y),ca=(1-ss(.06,.11,y))*ss(.025,.05,y),fo=1-ss(.025,.05,y);const hip=ss(.14,.19,y);
           addw('pelvis',leg*hip);addw('thigh_'+side,leg*(1-hip)*th);addw('calf_'+side,leg*(1-hip)*ca);addw('foot_'+side,leg*(1-hip)*fo);}
         const rest=1-arm-leg;if(rest>0)torso(rest);}
