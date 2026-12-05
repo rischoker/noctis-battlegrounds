@@ -72,6 +72,9 @@ body.wiz .hairrow{visibility:hidden}
 /* iPhone: add-to-home-screen guide */
 #lobby #readyBtn,#end #readyBtn2{position:fixed;right:max(4vw,calc(env(safe-area-inset-right) + 12px));bottom:calc(12px + env(safe-area-inset-bottom));z-index:8;margin:0!important}
 #lobby,#end{padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}
+#installedBox{position:fixed;inset:0;z-index:200;background:#0f1923f2;display:grid;place-items:center;text-align:center;padding:16px}
+#installedBox>div{max-width:440px}#installedBox img{width:84px;height:84px;border-radius:20px;box-shadow:0 0 0 3px #4ee6c8,0 0 30px #4ee6c888;animation:ultP 1.2s ease-in-out infinite}
+#installedBox b{display:block;font-family:var(--head);font-size:28px;letter-spacing:.06em;margin:12px 0 6px}#installedBox p{font-size:17px;color:#c9d1da;margin:0 0 14px}#installedBox p b{display:inline;font-family:inherit;font-size:inherit;color:#ffcf6b;margin:0}
 #iosGuide{max-width:min(460px,92vw);background:#ffffff0c;border:1px solid #ffffff1f;border-radius:10px;padding:10px 14px;text-align:left}
 #iosGuide h4{margin:0 0 6px;font-family:var(--head);font-size:22px;letter-spacing:.05em;text-align:center}
 #iosGuide ol{margin:0;padding:0;list-style:none;counter-reset:s}#iosGuide li{counter-increment:s;display:flex;align-items:center;gap:10px;padding:5px 0;font-size:16px;line-height:1.25}
@@ -135,7 +138,7 @@ body.wiz .hairrow{visibility:hidden}
 #ultB span{font-size:15px;letter-spacing:.12em}#ultB b{font-size:13px;color:#9aa6b2;font-weight:600}#ultB i{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-style:normal;font-size:12px;letter-spacing:.1em;color:#9aa6b2}
 #ultB.rdy{animation:ultP 1s ease-in-out infinite;box-shadow:0 0 22px var(--uc,#ffcf6b)}#ultB.rdy b{color:#ffcf6b}#ultB.spent{opacity:.35}
 @keyframes ultP{50%{transform:scale(1.08)}}
-#zoomB{right:max(178px,calc(env(safe-area-inset-right) + 168px));bottom:calc(150px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:20px}#zoomB.on{background:#ffcf6b;color:#0f1923}
+#zoomB{right:max(178px,calc(env(safe-area-inset-right) + 168px));bottom:calc(222px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:20px}#zoomB.on{background:#ffcf6b;color:#0f1923}
 #frz{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 45%,#9fe8ffaa 100%);box-shadow:inset 0 0 80px #dff6ff}
 #frz.on{opacity:1}#frzTxt{position:fixed;left:50%;top:30%;transform:translateX(-50%);font-family:var(--head);font-size:34px;letter-spacing:.1em;color:#dff6ff;text-shadow:0 0 12px #2aa8e0;display:none;z-index:10}#frz.on+#frzTxt{display:block}
 #crouchB{right:calc(max(26px,env(safe-area-inset-right)) + 120px);bottom:calc(118px + env(safe-area-inset-bottom));width:58px;height:58px}
@@ -212,7 +215,7 @@ window.addEventListener('error',e=>{const s=e.target&&e.target.tagName==='SCRIPT
   <div id="iosGuide" class="hidden"><h4>INSTALL ON YOUR IPHONE</h4><ol>
     <li><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4da3ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg><span>Tap the <b>Share</b> button<small>Safari: bottom of the screen · Chrome: top right</small></span></li>
     <li><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ece8e1" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span>Scroll down and tap <b>Add to Home Screen</b><small>Not there? Tap “Edit Actions” and add it</small></span></li>
-    <li><img src="icon-192.png" width="28" height="28" style="border-radius:7px;box-shadow:none" alt=""><span>Tap <b>Add</b>, then open <b>NOCTIS</b> from your home screen<small>The game installs there and opens full screen</small></span></li>
+    <li><img src="icon-192.png" width="28" height="28" style="border-radius:7px;box-shadow:none" alt=""><span>Tap <b>Add</b>, then open <b>Noctis BG</b> from your home screen<small>The game installs there and opens full screen</small></span></li>
   </ol></div>
   <div id="instBar" class="hidden"><i></i></div><div id="instNum" class="hidden"></div>
   <button class="btn" id="instGo">INSTALL</button><button class="btn play hidden" id="instPlay">▶ PLAY</button>
@@ -287,6 +290,9 @@ const MODE_NAMES={tdm:'TEAM DEATHMATCH',ctf:'CAPTURE THE GRIMOIRE',koth:'KING OF
 /* ---------- service worker: keeps models and textures on the phone ---------- */
 
 let installEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;installHint();});
+addEventListener('appinstalled',()=>{installEvt=null;installHint();if($('installedBox'))return;const d=document.createElement('div');d.id='installedBox';
+  d.innerHTML=`<div><img src="icon-192.png" alt=""><b>NOCTIS BG IS INSTALLED</b><p>Look for this icon on your <b>home screen</b> or in your <b>apps list</b> (swipe up from the bottom).<br>Next time, open the game from there: full screen and faster.</p><button class="btn" id="instOk">GOT IT · KEEP PLAYING</button></div>`;
+  document.body.appendChild(d);$('instOk').onclick=()=>d.remove();});
 // before the lobby: "add to home screen" (when the browser offers it) and "full screen" (when playing in a browser tab)
 function installHint(){const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   for(const id of ['appRow0','appRow1']){const el=$(id);if(!el)continue;el.innerHTML='';if(standalone)continue;
@@ -937,7 +943,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
   fxUpdate(dt);for(const r of RINGS){if(r.t>=r.life){r.m.visible=false;continue;}r.t+=dt;const k=r.t/r.life;r.m.scale.setScalar(.2+r.size*k);r.m.material.opacity=(1-k)*.9;}
   if(ARN)ARN.update(dt,now,S.obj,posOf);
   // camera
-  if(S.alive){const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw);const pv=S.pitch,zk=S.zoomK||0,dist=6.2-zk*1.6,h=Math.max(S.y+1.0,S.y+2.5+pv*1.6-(S.crouch?.45:0)-zk*.3),sh=1.0+zk*.45;
+  if(S.alive){const fx=Math.sin(S.yaw),fz=Math.cos(S.yaw);const pv=S.pitch,zk=S.zoomK||0,dist=4.6-zk*.6,h=Math.max(S.y+1.0,S.y+2.2+pv*1.35-(S.crouch?.4:0)-zk*.2),sh=.85+zk*.5;
     let cx=S.pos.x-fx*dist-fz*sh,cz=S.pos.z-fz*dist+fx*sh;
     // keep the camera out of walls
     const t=Math.min(1,camRayT(S.pos.x,S.pos.z,cx,cz,h));let hh=h;if(t<1){const k=Math.max(.12,t);cx=S.pos.x+(cx-S.pos.x)*k;cz=S.pos.z+(cz-S.pos.z)*k;hh=S.y+1.6+(h-S.y-1.6)*k;}
