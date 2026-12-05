@@ -241,6 +241,7 @@ window.__BOOT=(async()=>{try{
 <script type="module">
 import * as THREE from 'three';
 import {loadKit,V,C,clamp,MEDALS,medalSVG,drawMedal} from './lib/kit.js';
+import {buildChamber} from './lib/chamber.js';
 const ARENA=window.ARENA;let A=ARENA.get('castle');const $=id=>document.getElementById(id);const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
 const TEAM={A:{name:'ORDER OF ILLUMINATION',short:'ILLUMINATION',color:'#2ee6d6'},B:{name:'COVEN OF THE ECLIPSE',short:'ECLIPSE',color:'#ff4655'}};
 const MODE_NAMES={tdm:'TEAM DEATHMATCH',ctf:'CAPTURE THE GRIMOIRE',koth:'KING OF THE HILL',elim:'ELIMINATION',ffa:'FREE FOR ALL'};
@@ -332,17 +333,11 @@ const camera=new THREE.PerspectiveCamera(38,1,.1,200);
 function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();sizeMap();}
 addEventListener('resize',resize);
 const scene=new THREE.Scene();
-{const c=document.createElement('canvas');c.width=2;c.height=256;const g=c.getContext('2d');const gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#0b1119');gr.addColorStop(.6,'#1a2634');gr.addColorStop(1,'#2a1d3a');g.fillStyle=gr;g.fillRect(0,0,2,256);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;scene.background=t;}
-scene.add(new THREE.HemisphereLight(0xffffff,0x2a3344,1.5));
-const keyL=new THREE.DirectionalLight(0xfff0dd,1.6);keyL.position.set(3,6,8);scene.add(keyL);
+// the mystic chamber: a round magic library with a shaft of light on the summoning circle (lib/chamber.js)
+const CH=buildChamber(scene);
+scene.add(new THREE.HemisphereLight(0xffe8d0,0x2a2038,1.25));
+const keyL=new THREE.DirectionalLight(0xffe2c0,1.35);keyL.position.set(3,8,8);scene.add(keyL);
 const rimA=new THREE.PointLight(0x2ee6d6,30,18,1.6);rimA.position.set(-6,3,-2);scene.add(rimA);const rimB=new THREE.PointLight(0xff4655,30,18,1.6);rimB.position.set(6,3,-2);scene.add(rimB);
-const stageM=new THREE.MeshLambertMaterial({color:0x1d2834});
-const mid=new THREE.Mesh(new THREE.CylinderGeometry(1.9,2.1,.4,6),stageM);mid.position.y=-.2;scene.add(mid);
-const strips=[];for(const [s,col] of [[-1,0x2ee6d6],[1,0xff4655]]){const p=new THREE.Mesh(new THREE.BoxGeometry(6.2,.3,3.2),stageM);p.position.set(s*5.3,-.15,.3);scene.add(p);
-  const strip=new THREE.Mesh(new THREE.BoxGeometry(6.2,.05,.08),new THREE.MeshBasicMaterial({color:col}));strip.position.set(s*5.3,.02,1.9);scene.add(strip);strips.push(strip);}
-const STEPS=[];for(const [s,col] of [[-1,0x2ee6d6],[1,0xff4655]]){const st=new THREE.Mesh(new THREE.BoxGeometry(6.6,1.7,1.5),stageM);st.position.set(s*5.8,.85,-1.8);scene.add(st);
-  const e=new THREE.Mesh(new THREE.BoxGeometry(6.6,.04,.06),new THREE.MeshBasicMaterial({color:col}));e.position.set(s*5.8,1.71,-1.05);scene.add(e);STEPS.push(st,e);}
-const midRing=new THREE.Mesh(new THREE.TorusGeometry(2,.04,6,6),new THREE.MeshBasicMaterial({color:0xb79cff}));midRing.rotation.x=Math.PI/2;midRing.position.y=.02;scene.add(midRing);
 // MVP spotlight: a soft light cone + golden ring
 const spot=new THREE.Group();scene.add(spot);spot.visible=false;
 {const cone=new THREE.Mesh(new THREE.CylinderGeometry(.35,1.6,9,32,1,true),new THREE.MeshBasicMaterial({color:0xffe3a0,transparent:true,opacity:.13,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));cone.position.y=4.5;spot.add(cone);
@@ -368,7 +363,9 @@ function nameTag(name,col,medal=0){const c=document.createElement('canvas');c.wi
     g.fillStyle='#0f1923e6';g.beginPath();g.roundRect(128-tw/2,2,tw,27,13);g.fill();g.strokeStyle=MD.col;g.lineWidth=2;g.stroke();g.shadowColor=MD.gem;g.shadowBlur=10;g.fillStyle=MD.gem;g.fillText(tt,128,24);g.shadowBlur=0;}
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));s.scale.set(1.9,.594,1);s.center.set(.5,.33);s.renderOrder=5;return s;}
 // back row stands on a step so it is seen over the front row
-function slotPos(team,i){const s=team==='A'?-1:1;const col=i%3,row=Math.floor(i/3);return V(s*(3.1+col*2.1+row*1.0),row?1.7:0,row?-1.8:.7);}
+// two arcs facing the summoning circle; the back row stands on the raised stone tier
+const SLOT_A=[[8.5,21.4],[8.5,37.7],[8.5,59.1]],SLOT_B=[[10.8,22.3],[10.8,35],[10.8,50.2]];
+function slotPos(team,i){const s=team==='A'?-1:1;const col=i%3,row=Math.floor(i/3);const [r,a]=(row?SLOT_B:SLOT_A)[col]||[10.8,50];const t=a*Math.PI/180;return V(s*r*Math.sin(t),row?1.3:0,5-r*Math.cos(t));}
 const tagCol=p=>H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color;
 function layoutStage(list){
   const ids=new Set(list.map(p=>p.n));for(const [n,e] of STAGE)if(!ids.has(n)){scene.remove(e.g);STAGE.delete(n);}
@@ -525,7 +522,7 @@ document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{const t=b.data
   if(op==='+')socket.emit('host:bot',{add:true,team:t});else{const bot=[...H.roster].reverse().find(p=>p.bot&&p.team===t);if(bot)socket.emit('host:bot',{n:bot.n});}});
 $('shuffle').onclick=()=>socket.emit('host:shuffle');$('balance').onclick=()=>socket.emit('host:balance');$('startBtn').onclick=()=>{ac();socket.emit('host:start');};
 $('endNow').onclick=()=>socket.emit('host:end');$('again').onclick=()=>socket.emit('host:start');$('toLobby').onclick=()=>socket.emit('host:lobby');
-function resetStage(){spot.visible=false;conf.visible=false;cat.root.position.set(0,0,0);for(const e of STAGE.values()){e.g.visible=true;e.w.pose&&e.w.pose(null);e.w.root.traverse(o=>{if(o.material&&o.material.color&&o.userData.dim){o.material.color.copy(o.userData.dim);delete o.userData.dim;}});}}
+function resetStage(){CH.clearBeams();for(const e of STAGE.values())e.beamed=false;spot.visible=false;conf.visible=false;cat.root.position.set(0,0,0);for(const e of STAGE.values()){e.g.visible=true;e.w.pose&&e.w.pose(null);e.w.root.traverse(o=>{if(o.material&&o.material.color&&o.userData.dim){o.material.color.copy(o.userData.dim);delete o.userData.dim;}});}}
 function toLobby(){setTimeout(safeReload,300);$('outro').classList.remove('on');document.body.classList.remove('outro');music('lobby');document.body.classList.remove('introing');document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
 
 /* ---------- intro: COD-style line-up (7 s) ---------- */
@@ -545,15 +542,18 @@ function playIntro(n){annReset();H.potm=null;prepReplay(H.cfg.map);music('match'
   setTimeout(()=>{if(H.phase!=='countdown')return;$('introBan').classList.remove('on');$('slash').classList.remove('on');
     $('vs').innerHTML=`<b>${ffa?'EVERY WIZARD FOR HIMSELF':'ILLUMINATION <span style="display:inline;color:#ffcf6b;letter-spacing:0">VS</span> ECLIPSE'}</b><span>${MODE_NAMES[H.cfg.mode]} · ${esc(mapName.toUpperCase())}</span>`;$('vs').classList.add('on');
     cat.play('triumph');},4400);
-  let k=n;const step=()=>{if(H.phase!=='countdown'&&k>0)return;if(k<=3){show('bigCount');$('bigCount').textContent=k>0?k:'FIGHT!';if(k>0)SFX.tick();else{SFX.go();if(performance.now()>voiceEnd-300)say('begin',{talk:false});}}
+  let k=n;const step=()=>{if(H.phase!=='countdown'&&k>0)return;if(k===Math.min(2,n))teleport();if(k<=3){show('bigCount');$('bigCount').textContent=k>0?k:'FIGHT!';if(k>0)SFX.tick();else{SFX.go();if(performance.now()>voiceEnd-300)say('begin',{talk:false});}}
     if(k-->0)setTimeout(step,1000);else setTimeout(()=>show('bigCount',false),900);};step();}
 
+// the wizards turn into beams of light and shoot up toward the map
+function teleport(){const list=[];for(const [n,e] of STAGE){const p=H.roster.find(x=>x.n===n);list.push({g:e.g,w:e.w,col:p?tagCol(p):'#ffffff'});e.beamed=true;}H.tpT=performance.now();CH.beamUp(list);SFX.whoosh();setTimeout(()=>SFX.whoosh(),350);}
+window.__teleport=teleport;
 /* ---------- match: tactical map (2D, light for the classroom PC) ---------- */
 let use3D=true;const map=$('map');const mg=map.getContext('2d');let MS=1,MOX=0,MOZ=0;
 function sizeMap(){const w=map.parentElement.clientWidth,h=map.parentElement.clientHeight;if(!w||!h)return;const dpr=Math.min(devicePixelRatio,1.5);map.width=w*dpr;map.height=h*dpr;
   MS=Math.min(map.width/(2*A.W+4),map.height/(2*A.D+4));MOX=map.width/2;MOZ=map.height/2;}
 const mx=x=>MOX+x*MS,mz=z=>MOZ+z*MS;
-function showMatch(){music('match');document.body.classList.remove('introing');document.body.classList.add('match');show('bigCount');$('bigCount').textContent='FIGHT!';setTimeout(()=>{if(H.phase==='match')show('bigCount',false);},900);use3D=false;show('intro',false);show('lobbyUI',false);show('endUI',false);show('matchUI');H.score={A:0,B:0};for(const p of H.players.values()){p.k=0;p.d=0;p.hp=100;}$('feedH').innerHTML='';
+function showMatch(){const tp=1150-(performance.now()-(H.tpT||0));if(tp>0&&tp<1150){setTimeout(()=>{if(H.phase==='match')showMatch();},tp);return;}music('match');document.body.classList.remove('introing');document.body.classList.add('match');show('bigCount');$('bigCount').textContent='FIGHT!';setTimeout(()=>{if(H.phase==='match')show('bigCount',false);},900);use3D=false;show('intro',false);show('lobbyUI',false);show('endUI',false);show('matchUI');H.score={A:0,B:0};for(const p of H.players.values()){p.k=0;p.d=0;p.hp=100;}$('feedH').innerHTML='';
   const ffa=H.cfg.mode==='ffa';$('hA').textContent=ffa?'LEADERBOARD':TEAM.A.short;$('hB').textContent=ffa?'':TEAM.B.short;$('hA').style.color=ffa?'#ffcf6b':TEAM.A.color;
   requestAnimationFrame(()=>{sizeMap();paintSides();});}
 function paintSides(){const ffa=H.cfg.mode==='ffa';
@@ -710,10 +710,10 @@ const clock=new THREE.Clock();const _cp=V(),_cl=V();
 function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDelta());const now=performance.now();
   if(RP.active){const rn=performance.now();rpUpdate(Math.min(.25,(rn-(RP.last||rn))/1000));RP.last=rn;renderer.render(RP.scene,RP.cam);return;}
   if(H.phase==='match'&&!use3D){drawMap(now);return;}
-  cat.update(dt);midRing.rotation.z+=dt*.4;confUpdate(dt,now/1000);
+  cat.update(dt);CH.update(dt,now/1000);confUpdate(dt,now/1000);
   if(spot.visible){spot.userData.ring.rotation.z+=dt;spot.userData.ring.scale.setScalar(1+Math.sin(now/300)*.06);}
-  for(const m of STEPS)m.visible=H.phase==='lobby';
-  for(const e of STAGE.values()){e.tag.visible=H.phase!=='lobby';e.g.position.lerp(e.target,Math.min(1,dt*5));let d=e.ry-e.g.rotation.y;e.g.rotation.y+=d*Math.min(1,dt*6);e.w.update(dt);}
+  CH.setPhase(H.phase);
+  for(const e of STAGE.values()){e.tag.visible=H.phase!=='lobby'&&!e.beamed;e.g.position.lerp(e.target,Math.min(1,dt*5));let d=e.ry-e.g.rotation.y;e.g.rotation.y+=d*Math.min(1,dt*6);e.w.update(dt);}
   // camera director
   const wide=innerWidth/innerHeight;CAM.t+=dt;const base=wide>1.5?13.5:17;
   if(CAM.mode==='intro'){const t=CAM.t;const ffa=H.cfg.mode==='ffa';

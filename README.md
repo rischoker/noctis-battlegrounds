@@ -94,7 +94,7 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **Mushroom Hollow:** los magos son diminutos: hongo gigante con escalones de hongo repisa (colina en el sombrero), cuatro hongos más pequeños, bellotas, castañas y botones; al fondo el diorama del bosque y los niños gigantes Maya y Espen.
 - **Frostspire:** paso helado bajo la aurora: estanque congelado con agujas de hielo (colina), cornisa alta al norte, pinos nevados y nieve cayendo.
 - Modelos de José Saavedra (árbol-casa élfico, estatua del bosque, cabaña, diorama y niños): convertidos a GLB con `meshopt` + texturas WebP (≈1,4 MB en total) en `public/assets/jose/`; se decodifican con `vendor/three/addons/libs/meshopt_decoder.module.js`.
-- **Vista previa:** en el lobby del proyector, al pasar el puntero sobre un mapa (o al tocarlo) sale una tarjeta con la imagen (`public/maps/<id>.webp`) y una descripción.
+- **Vista previa:** en el lobby del proyector, al pasar el puntero sobre un mapa (o al tocarlo) sale una tarjeta con el mapa **girando** (WebP animado de 36 cuadros, `public/maps/<id>.webp`, ~1,5 MB los 8; solo el proyector los descarga, y solo al pasar el puntero) y una descripción. Se regeneran con `public/_laborbit.html` (página de laboratorio, no va al repo).
 - Decoración: KayKit Medieval Hexagon (Kay Lousberg, CC0) y Kenney (CC0).
 
 ## Pendiente (siguientes versiones)
@@ -113,6 +113,12 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **Fin de partida:** antes de la Jugada de la partida hay una transición (destello, "MATCH OVER / TIME UP" con el ganador, oscurece) en el proyector.
 - **Medallas más difíciles:** Bronze 600 · Silver 1.800 · Gold 4.000 · Platinum 7.500 · Sapphire 12.500 · Amethyst 20.000 · Mythic 32.000 XP; por partida: 10 + 6/kill + 2/headshot + 20/captura + 30 victoria + 25 MVP. Las medallas ya ganadas se conservan (piso guardado en el teléfono).
 - **6 vs 6:** la sala admite 12 jugadores (humanos + bots).
+
+## Cámara mística, salto y capa (dic 2026)
+- **Lobby del proyector = cámara mística** (`public/lib/chamber.js`): biblioteca circular con estantes hasta el techo, dos galerías con barandas, escalera de caracol, orbes de luz flotando, libros volando, polvo en el haz de luz que cae sobre el círculo rúnico donde está Noctis. Los magos forman dos arcos; la fila de atrás sobre una grada de piedra con el borde del color de su orden. Todo es procedural (texturas en canvas, pocas luces) para el PC de la oficina. La intro y el podio final usan la misma sala.
+- **Teletransporte:** dos segundos antes de FIGHT cada mago se vuelve un haz de luz del color de su orden y sale disparado hacia arriba; el mapa táctico aparece cuando terminan los haces.
+- **Salto animado:** impulso (se estira, brazos arriba) → recoge las piernas → baja estirando las piernas con los brazos abiertos → aterriza agachándose. Se calcula con la velocidad vertical real, así que también se ve en los demás jugadores.
+- **Capa:** la parte que cuelga se envuelve hacia la espalda y los lados ya no siguen al hueso de la capa, para que no crucen por delante de la túnica al correr.
 
 ## Autoría y créditos
 

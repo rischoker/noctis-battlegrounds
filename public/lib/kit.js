@@ -397,13 +397,16 @@ function makeChar(K){
   const face=K.face||null;let faceT=0,faceCur='normal';
   /* ---------- chibi animator: fully procedural on top of the model's own rest pose ----------
      (the human mocap clips made the big-headed chibis hunch and drag their arms) */
-  let pT=Math.random()*10,hitT=0,partyOn=false,cheerK=0,swayV=0,capeA=0,capeV=0;
+  let pT=Math.random()*10,hitT=0,partyOn=false,cheerK=0,swayV=0,capeA=0,capeV=0,airT=0,prevY=null,vyS=0;const wp=V();
   const ALLB=list.map((b,i)=>[b,RIG.bindPose[i]]);
   function chibiAnim(dt){
     rootG.getWorldQuaternion(qL);LAT.set(1,0,0).applyQuaternion(qL);FWD.set(0,0,1).applyQuaternion(qL);UP.set(0,1,0).applyQuaternion(qL);
     pT+=dt;walkW+=(walkTarget-walkW)*Math.min(1,dt*9);airK+=((air?1:0)-airK)*Math.min(1,dt*12);crouchK+=((crouchOn?1:0)-crouchK)*Math.min(1,dt*12);
     const ck=crouchK*(1-airK),w=walkW*(1-airK),idle=(1-walkW)*(1-airK),sw=Math.sin(phase),cw=Math.cos(phase);
-    hitT=Math.max(0,hitT-dt);const hk=e3(hitT/.35)*(hitT>0?1:0);landT=Math.max(0,landT-dt*5);
+    hitT=Math.max(0,hitT-dt);const hk=e3(hitT/.35)*(hitT>0?1:0);landT=Math.max(0,landT-dt*4);
+    // --- jump phases from the real vertical speed (works for remote players too): take-off stretch → tuck → reach down → landing squash
+    rootG.getWorldPosition(wp);if(prevY!==null&&dt>0){const vy=clamp((wp.y-prevY)/dt,-12,12);vyS+=(vy-vyS)*Math.min(1,dt*14);}prevY=wp.y;
+    airT=air?airT+dt:0;const up=airK*ss(.2,2.2,vyS),dn=airK*ss(.2,2.4,-vyS),st=airK*(1-ss(0,.16,airT)),tk=airK*ss(.06,.28,airT)*(1-.75*dn),lk=e3(landT),flap=Math.sin(pT*15)*dn;
     cheerK+=((cheerT>0?1:0)-cheerK)*Math.min(1,dt*6);if(cheerT>0)cheerT-=dt;const hopK=Math.max(cheerK,partyOn?1:0);
     // --- cast: wind-up → slash across → staff points at the target → settle (alternating sides)
     let aL=0,aU=0,eL=0,tU=0,point=0,twist=0,lOut=0;
@@ -414,24 +417,24 @@ function makeChar(K){
       else castT=-1;
       twist=tU*1.4;}
     // --- legs: stride, knee lift, jump tuck, crouch
-    rotW(bones.thigh_l,LAT,-sw*.85*w-.75*airK-1.0*ck);rotW(bones.thigh_r,LAT,sw*.85*w-.45*airK-1.0*ck);
-    rotW(bones.calf_l,LAT,Math.max(0,sw)*1.0*w+1.2*airK+1.6*ck);rotW(bones.calf_r,LAT,Math.max(0,-sw)*1.0*w+.8*airK+1.6*ck);
-    rotW(bones.foot_l,LAT,-.3*airK-.5*ck);rotW(bones.foot_r,LAT,-.3*airK-.5*ck);
+    rotW(bones.thigh_l,LAT,-sw*.85*w+.25*st-1.15*tk-.35*dn-1.0*ck-.75*lk);rotW(bones.thigh_r,LAT,sw*.85*w+.15*st-.75*tk+.15*dn-1.0*ck-.6*lk);
+    rotW(bones.calf_l,LAT,Math.max(0,sw)*1.0*w+1.7*tk+.45*dn+1.6*ck+1.1*lk);rotW(bones.calf_r,LAT,Math.max(0,-sw)*1.0*w+1.3*tk+.25*dn+1.6*ck+.9*lk);
+    rotW(bones.foot_l,LAT,.35*st-.3*tk-.5*ck-.3*lk);rotW(bones.foot_r,LAT,.35*st-.3*tk-.5*ck-.3*lk);
     // --- body: bounce, a little hip sway, upright chest (no hunch), breathing when still
     const breath=Math.sin(pT*2.3);
-    mesh.position.y=Math.abs(cw)*.045*w+breath*.006*idle-.07*ck+Math.abs(Math.sin(pT*7))*.05*hopK;
-    mesh.rotation.x=0;mesh.rotation.z=sw*.04*w;mesh.scale.set(1+landT*.1,1-landT*.12-.06*ck,1+landT*.1);
+    mesh.position.y=Math.abs(cw)*.045*w+breath*.006*idle-.07*ck+Math.abs(Math.sin(pT*7))*.05*hopK+.05*tk-.07*lk;
+    mesh.rotation.x=.12*tk-.06*dn+.1*lk;mesh.rotation.z=sw*.04*w;mesh.scale.set(1+lk*.12-st*.06,1-lk*.15+st*.12-.06*ck,1+lk*.12-st*.06);
     rotW(bones.pelvis,UP,-sw*.08*w);
-    rotW(bones.spine_01,LAT,.05*w+.22*ck-.25*hk);rotW(bones.spine_02,UP,sw*.12*w+tU);rotW(bones.spine_03,LAT,breath*.02*idle-.12*hk);
-    rotW(bones.Head,LAT,-.05*w-.18*ck+Math.sin(pT*.7)*.03*idle-.15*hk+Math.sin(pT*9)*.04*cheerK);rotW(bones.Head,UP,-sw*.1*w-tU*.6+Math.sin(pT*.45)*.08*idle);rotW(bones.Head,FWD,Math.sin(pT*4)*.12*cheerK);
+    rotW(bones.spine_01,LAT,.05*w+.22*ck-.25*hk+.15*tk-.1*st+.2*lk);rotW(bones.spine_02,UP,sw*.12*w+tU);rotW(bones.spine_03,LAT,breath*.02*idle-.12*hk);
+    rotW(bones.Head,LAT,-.05*w-.18*ck-.15*st-.12*dn-.1*lk+Math.sin(pT*.7)*.03*idle-.15*hk+Math.sin(pT*9)*.04*cheerK);rotW(bones.Head,UP,-sw*.1*w-tU*.6+Math.sin(pT*.45)*.08*idle);rotW(bones.Head,FWD,Math.sin(pT*4)*.12*cheerK);
     // --- cape: a damped spring; lifts back with speed and jumps, flutters with each step, settles when still
-    if(bones.cape_1){const tgt=.5*w+.75*airK+.25*ck+Math.sin(pT*1.6)*.03*idle+.25*hk;capeV+=((tgt-capeA)*38-capeV*7)*dt;capeA+=capeV*dt;
+    if(bones.cape_1){const tgt=.5*w+.45*airK+.5*up+.9*dn+.25*ck-.35*lk+Math.sin(pT*1.6)*.03*idle+.25*hk;capeV+=((tgt-capeA)*38-capeV*7)*dt;capeA+=capeV*dt;
       const fl=Math.sin(phase*2)*.07*w;rotW(bones.cape_1,LAT,capeA*.7+fl);rotW(bones.cape_2,LAT,capeA*.45+Math.sin(phase*2-1.2)*.12*w+Math.sin(pT*2.1)*.025*idle);}
     // --- arms: relaxed (down from the T-ish rest pose, elbows soft), swing opposite to the legs; the staff hand stays in front
-    const air2=airK*.5;
+    const air2=airK*.25+1.0*st+.35*tk+.85*dn+.1*flap-.2*lk;
     rotW(bones.upperarm_l,FWD,-.38+breath*.03*idle+air2+lOut+1.25*cheerK+Math.sin(pT*9)*.25*cheerK);rotW(bones.upperarm_l,LAT,-.12+sw*.6*w+.2*lOut);
-    rotW(bones.lowerarm_l,LAT,-.35-.25*w);
-    rotW(bones.upperarm_r,FWD,.32-breath*.03*idle-air2-1.1*cheerK);rotW(bones.upperarm_r,LAT,-.4-sw*.18*w+aL-.3*cheerK);rotW(bones.upperarm_r,UP,aU);
+    rotW(bones.lowerarm_l,LAT,-.35-.25*w-.3*tk+.25*st);
+    rotW(bones.upperarm_r,FWD,.32-breath*.03*idle-air2*.55-1.1*cheerK);rotW(bones.upperarm_r,LAT,-.4-sw*.18*w+aL-.3*cheerK);rotW(bones.upperarm_r,UP,aU);
     rotW(bones.lowerarm_r,LAT,-.55+eL);
     // hit: a quick flinch back; death: fall on the back with the arms out
     if(dieT>=0){dieT+=dt;const k=e3(dieT/.5);rootG.rotation.x=-k*1.45;rootG.position.y=-clamp((dieT-1.5)/.7,0,1)*.7;rotW(bones.upperarm_l,FWD,.9*k);rotW(bones.upperarm_r,FWD,-.9*k);}
@@ -507,7 +510,7 @@ const CL0={pelvis:[0,.17,0],spine_01:[0,.215,0],spine_02:[0,.27,0],spine_03:[0,.
   thigh_r:[-.07,.15,0],calf_r:[-.075,.085,0],foot_r:[-.08,.035,0],ball_r:[-.08,.012,.06]};
 const CLAND=Object.fromEntries(Object.entries(CL0).map(([k,v])=>[k,v.map(x=>x*CHIBI_K)]));
 // cape fold: collar radius/height, how far to fold down at the sides and at the back (radians), how short the back gets
-const CAPE={p1:[0,.43,-.17],p2:[0,.3,-.2],drape:{mage_cloak:{r0:.165,yc:.43,ramp:.07,side:.62,back:1.0,len:.85},monk_cloak:{r0:.13,yc:.45,ramp:.08,side:.1,back:1.25,len:.8}}};
+const CAPE={p1:[0,.43,-.17],p2:[0,.3,-.2],drape:{mage_cloak:{r0:.165,yc:.43,ramp:.07,side:.62,back:1.0,len:.85,wrap:.55,puff:.035},monk_cloak:{r0:.13,yc:.45,ramp:.08,side:.1,back:1.25,len:.8,wrap:.2,puff:.02}}};
 const CRIG=(()=>{
   const {bones,list,root}=buildSkeleton();root.updateMatrixWorld(true);
   const Wq=new THREE.Quaternion(),Pq=new THREE.Quaternion(),sw=new THREE.Quaternion();
@@ -530,18 +533,20 @@ const CRIG=(()=>{
   // skin weights by region (cloth: skirts follow the legs only half way)
   const seg=(p,a,b)=>{const A=V(...CL0[a]),B=V(...CL0[b]);const ab=B.clone().sub(A);return clamp(p.clone().sub(A).dot(ab)/ab.lengthSq(),0,1);};
   // capes are modelled flying out behind (as if in the wind): fold them down around the collar so they hang over the back
-  function drape(geo,name){const D=CAPE.drape[name];if(!D)return null;const P=geo.attributes.position,N=geo.attributes.normal,n=P.count,S=new Float32Array(n);const p=V(),q=V();
+  function drape(geo,name){const D=CAPE.drape[name];if(!D)return null;const P=geo.attributes.position,N=geo.attributes.normal,n=P.count,S=new Float32Array(n),B=new Float32Array(n).fill(1);const p=V(),q=V();
     for(let i=0;i<n;i++){p.fromBufferAttribute(P,i).multiplyScalar(1/CHIBI_K);const r=Math.hypot(p.x,p.z);if(r<1e-4)continue;const dx=p.x/r,dz=p.z/r;
       const e=r-D.r0,dy=p.y-D.yc;if(e<=0)continue;const back=Math.max(0,-dz),rho=(D.side+(D.back-D.side)*back)*ss(0,D.ramp,e),c=Math.cos(rho),sn=Math.sin(rho),L=1-(1-D.len)*ss(0,D.ramp,e)*back;
       const e2=(e*c+dy*sn)*L,y2=(dy*c-e*sn)*L,r2=D.r0+Math.max(0,e2);S[i]=Math.hypot(e2,Math.min(0,y2));
-      P.setXYZ(i,dx*r2*CHIBI_K,(D.yc+y2)*CHIBI_K,dz*r2*CHIBI_K);
-      q.fromBufferAttribute(N,i);const nr=q.x*dx+q.z*dz,ny=q.y;const nr2=nr*c+ny*sn,ny2=ny*c-nr*sn;N.setXYZ(i,dx*nr2+(q.x-nr*dx),ny2,dz*nr2+(q.z-nr*dz));}
-    P.needsUpdate=N.needsUpdate=true;geo.computeBoundingBox();return S;}
+      // wrap the hanging part behind the body: the lower it hangs, the more the sides are pulled toward the back (no flaps crossing the hips)
+      const a0=Math.atan2(dx,-dz),pull=1-(D.wrap||0)*ss(0,.16,-y2),a=a0*pull,ex=Math.sin(a),ez=-Math.cos(a),r3=r2+(D.puff||0)*ss(0,.16,-y2)*(1-Math.abs(ez));B[i]=ss(-.25,.6,-ez);
+      P.setXYZ(i,ex*r3*CHIBI_K,(D.yc+y2)*CHIBI_K,ez*r3*CHIBI_K);
+      q.fromBufferAttribute(N,i);const nr=q.x*dx+q.z*dz,ny=q.y,nt=q.x*dz-q.z*dx;const nr2=nr*c+ny*sn,ny2=ny*c-nr*sn;N.setXYZ(i,ex*nr2+ez*nt,ny2,ez*nr2-ex*nt);}
+    P.needsUpdate=N.needsUpdate=true;geo.computeBoundingBox();return {S,B};}
   function weigh(src,kind,name){const geo=src.clone();geo.attributes.position=geo.attributes.position.clone();geo.attributes.normal=geo.attributes.normal.clone();const SD=kind==='cape'?drape(geo,name):null;const P=geo.attributes.position,n=P.count;const SI=new Uint16Array(n*4),SW=new Float32Array(n*4);const p=V();
     for(let i=0;i<n;i++){p.fromBufferAttribute(P,i).multiplyScalar(1/CHIBI_K);const w={};const addw=(nm,v)=>{if(v>0)w[nm]=(w[nm]||0)+v;};const side=p.x>=0?'l':'r';const y=p.y;
       const torso=k=>{const chain=[['pelvis',.17],['spine_01',.215],['spine_02',.27],['spine_03',.33],['neck_01',.44],['Head',.49]];
         if(y<=chain[0][1]){addw('pelvis',k);return;}for(let c=0;c<chain.length-1;c++){const [a,ya]=chain[c],[b,yb]=chain[c+1];if(y<=yb){const t=(y-ya)/(yb-ya);addw(a,k*(1-t));addw(b,k*t);return;}}addw('Head',k);};
-      if(kind==='cape'){const d=SD?SD[i]:0,w2=ss(.12,.24,d),w1=ss(.015,.1,d)*(1-w2),top=1-w1-w2;addw('spine_03',.6*top);addw('neck_01',.4*top);addw('cape_1',w1);addw('cape_2',w2);}
+      if(kind==='cape'){const d=SD?SD.S[i]:0,bk=SD?.25+.75*SD.B[i]:1,w2=ss(.12,.24,d)*bk,w1=ss(.015,.1,d)*(1-ss(.12,.24,d))*bk,top=1-w1-w2;addw('spine_03',.6*top);addw('neck_01',.4*top);addw('cape_1',w1);addw('cape_2',w2);}
       else if(y>.47)addw('Head',1);
       else{const arm=ss(.095,.13,Math.abs(p.x))*ss(.15,.19,y)*(1-ss(.46,.5,y));
         const leg=(1-ss(.13,.19,y))*(1-arm)*(kind==='cloth'?.55:1);
