@@ -36,6 +36,11 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #chips{position:fixed;inset:0;z-index:4;pointer-events:none}
 /* the whole interface keeps the same proportion on any projector: designed at 2560×1440, scaled with --k (set in resize) */
 #arcadeBtn,#wm,#start,#volBtn,#volPanel,#lobbyUI,#outro,#potm,#intro,#matchUI,#bigCount,#endUI,#say{zoom:var(--k,1)}
+#appBtn{position:absolute;top:22px;right:calc(24px + var(--jw,330px) + 12px);font-family:var(--head);font-size:22px;letter-spacing:.06em;padding:10px 16px;background:var(--panel);color:#fff;border:1px solid var(--line);border-radius:6px;cursor:pointer}#appBtn:hover{border-color:#2ee6d6;color:#2ee6d6}
+#appOv{position:fixed;inset:0;z-index:60;background:#05080cd9;display:flex;align-items:center;justify-content:center;cursor:pointer}#appOv.hidden{display:none}
+#appOv .card{background:#ece8e1;color:#0f1923;border-radius:14px;padding:3vh 3.5vh;display:flex;gap:3vh;align-items:center;box-shadow:0 30px 90px #000}
+#appOv .q{width:min(46vh,46vw);height:min(46vh,46vw)}#appOv .q svg{width:100%;height:100%}
+#appOv h2{font-family:var(--head);font-weight:400;font-size:6.5vh;line-height:.9;margin:0 0 1.4vh}#appOv p{font-size:2.7vh;line-height:1.35;margin:0 0 1vh;max-width:44vh}#appOv small{font-size:1.9vh;opacity:.6}#appOv b{display:inline;font:inherit;font-weight:700;letter-spacing:0}
 #join{transition:transform .25s ease;transform-origin:top right;cursor:zoom-in}#join:hover,#join.big{transform:scale(2.2);z-index:30;box-shadow:0 20px 60px #000c}
 .pc{position:absolute;left:0;top:0;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:auto;white-space:nowrap}
 .pc .nm{display:flex;align-items:center;gap:5px;font-family:var(--head);font-size:23px;letter-spacing:.05em;background:#0f1923e6;padding:2px 10px 1px;border-bottom:3px solid var(--tc,#fff)}
@@ -207,9 +212,11 @@ window.__BOOT=(async()=>{try{
 
 <div id="chips"></div>
 <button id="volBtn" title="Volume">🔊</button><div id="volPanel" class="hidden"></div>
+<div id="appOv" class="hidden"><div class="card"><div class="q" id="appQr"></div><div><h2>GET THE APP</h2><p>Scan to install <b>Noctis BG</b> on your phone.</p><p><b>Android:</b> one tap on <b>INSTALL</b>.<br><b>iPhone:</b> Share → Add to Home Screen.</p><small id="appUrl"></small><br><small>Tap anywhere to close</small></div></div></div>
 <div id="lobbyUI" class="hidden">
   <div id="title"><b>NOCTIS</b><span>BATTLEGROUNDS</span></div>
   <div id="cfg"><div class="lbl">Mode</div><div class="chips" id="modes"></div><div class="lbl">Map</div><div class="chips" id="maps"></div><div id="modeInfo"></div><div id="mapPrev"><img alt=""><b></b><span></span></div></div>
+  <button id="appBtn" title="QR to install the game on a phone">📲 GET THE APP</button>
   <div id="join"><div id="qr"></div><div><div class="lbl">Scan or enter</div><div id="roomCode">····</div><div id="joinUrl"></div></div></div>
   <div class="teams">
     <div class="team" id="tA" data-t="A"><h3>ORDER OF ILLUMINATION</h3><button class="btn ghost small" data-bot="A+">+ BOT</button></div>
@@ -428,7 +435,12 @@ function safeReload(){if(H.needReload&&started&&H.phase==='lobby'){sessionStorag
 socket.on('connect',()=>{if(started)create();});
 const joinUrl=()=>location.origin+'/play?r='+H.code;
 function paintJoin(){const qr=qrcode(0,'M');qr.addData(joinUrl());qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:4,margin:0,scalable:true}).replace(/fill="black"/g,'fill="#0f1923"').replace(/fill="white"/g,'fill="#ece8e1"');
-  $('roomCode').textContent=H.code;$('joinUrl').textContent=location.host+'/play';}
+  $('roomCode').textContent=H.code;$('joinUrl').textContent=location.host+'/play';
+  requestAnimationFrame(()=>{const j=$('join');if(j)document.documentElement.style.setProperty('--jw',j.offsetWidth+'px');});}
+// second QR, only on request: installs the game as an app (the join QR stays the quick way in)
+$('appBtn').onclick=()=>{const u=location.origin+'/get',qr=qrcode(0,'M');qr.addData(u);qr.make();
+  $('appQr').innerHTML=qr.createSvgTag({cellSize:6,margin:0,scalable:true}).replace(/fill="black"/g,'fill="#0f1923"').replace(/fill="white"/g,'fill="#ece8e1"');$('appUrl').textContent=location.host+'/get';$('appOv').classList.remove('hidden');};
+$('appOv').onclick=()=>$('appOv').classList.add('hidden');
 // mode + map pickers
 function applyCfg(cfg){if(!cfg)return;const prev=H.cfg.mode;H.cfg=cfg;A=ARENA.get(cfg.map);document.body.classList.toggle('ffa',cfg.mode==='ffa');
   $('modes').innerHTML=cfg.modes.map(m=>`<button class="chip${m.id===cfg.mode?' on':''}" data-mode="${m.id}">${m.name.toUpperCase()}</button>`).join('');

@@ -123,6 +123,12 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **Túnica:** los costados y el cinturón ya no siguen a los brazos (el peso del brazo se calcula por distancia al hueso, no por altura), así que no se deforman al levantar los brazos.
 - **Capa:** la parte que cuelga se envuelve hacia la espalda y los lados ya no siguen al hueso de la capa, para que no crucen por delante de la túnica al correr.
 
+## Instalar la app (dic 2026)
+- **Botón 📲 GET THE APP** en el lobby del proyector (junto al QR): muestra un **segundo QR**, solo cuando lo tocas, que abre `/get`.
+- **`/get`** en el teléfono: en Android con Chrome, un botón **INSTALL** abre la ventana de instalación de Chrome (un toque). Si el QR se abrió dentro del lector de QR, de Google Lens o de otro navegador (donde no se puede instalar bien), ofrece **OPEN IN CHROME**. En iPhone muestra los 3 pasos de Safari. Siempre queda **PLAY IN THE BROWSER**.
+- **La app ya no se queda con el código viejo:** al abrirla desde el ícono (sin código en el enlace), pregunta al servidor qué salas están abiertas (`/rooms`); si hay una sola, la escribe sola; si hay varias, las muestra para tocarla. También lo hace cuando sale "Room not found".
+- La app se reconoce como instalada también en pantalla completa (antes seguía mostrando "Add to home screen" dentro de la app).
+
 ## Autoría y créditos
 
 © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Idea, diseño y código: todos los derechos reservados.

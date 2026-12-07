@@ -1,7 +1,8 @@
 {
   "name": "Noctis Battlegrounds",
   "short_name": "Noctis BG",
-  "start_url": "/play",
+  "start_url": "/play?app=1",
+  "id": "/play",
   "scope": "/",
   "display": "fullscreen",
   "orientation": "landscape",

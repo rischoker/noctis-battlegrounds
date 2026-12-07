@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Get Noctis Battlegrounds</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f1923">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Noctis BG">
+<link rel="stylesheet" href="vendor/fonts.css">
+<style>
+:root{--head:"Bebas Neue",Impact,sans-serif;--body:"Barlow Condensed","Nunito",system-ui,sans-serif;--team:#2ee6d6;--dim:#8fa3b3}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#0f1923;color:#fff;font-family:var(--body)}
+main{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px 22px calc(28px + env(safe-area-inset-bottom));text-align:center}
+img.ic{width:108px;height:108px;border-radius:24px;box-shadow:0 10px 40px #2ee6d644}
+h1{font-family:var(--head);font-weight:400;font-size:46px;letter-spacing:.04em;line-height:.9;margin:0}h1 small{display:block;font-size:20px;letter-spacing:.3em;color:var(--dim)}
+p{margin:0;font-size:19px;line-height:1.35;max-width:420px}p b{color:var(--team)}
+.btn{display:block;width:100%;max-width:360px;font-family:var(--head);font-size:30px;letter-spacing:.06em;padding:16px 18px;border:0;border-radius:10px;background:#ff4655;color:#fff;text-decoration:none;cursor:pointer}
+.btn.alt{background:transparent;border:2px solid #ffffff40;font-size:22px;padding:12px}
+.hidden{display:none!important}
+ol{margin:0;padding:0 0 0 22px;text-align:left;font-size:19px;line-height:1.5;max-width:360px}ol b{color:var(--team)}
+.small{font-size:15px;color:var(--dim)}
+</style></head>
+<body><main>
+  <img class="ic" src="icon-192.png" alt="">
+  <h1>NOCTIS<small>BATTLEGROUNDS</small></h1>
+  <p id="msg">Checking your phone…</p>
+  <button class="btn hidden" id="install">📲 INSTALL THE GAME</button>
+  <a class="btn hidden" id="chrome">OPEN IN CHROME</a>
+  <ol class="hidden" id="ios"><li>Tap <b>Share</b> <span style="font-size:22px">⎋</span> at the bottom of Safari.</li><li>Tap <b>Add to Home Screen</b>.</li><li>Open <b>Noctis BG</b> from your home screen.</li></ol>
+  <a class="btn hidden" id="open" href="/play?app=1">▶ OPEN THE GAME</a>
+  <a class="btn alt" id="web" href="/play">PLAY IN THE BROWSER</a>
+  <p class="small" id="note"></p>
+</main>
+<script>
+// "Get the app" page (opened by the second QR on the big screen).
+// Android + Chrome: one tap on INSTALL shows Chrome's own install box. Inside a QR scanner or another browser the app can't be
+// installed properly, so we send the student to Chrome first. iPhone: Safari can only add it from the Share menu.
+const $ = id => document.getElementById(id), ua = navigator.userAgent, show = (id, on = true) => $(id).classList.toggle('hidden', !on);
+const iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const android = /Android/.test(ua);
+const inApp = /; wv\)|FB_IAB|FBAN|Instagram|Line\/|MicroMessenger|GSA\/|Snapchat|TikTok/.test(ua);
+const chrome = android && /Chrome\/\d+/.test(ua) && !/SamsungBrowser|MiuiBrowser|EdgA|OPR|Firefox|YaBrowser|UCBrowser|HeyTapBrowser|VivoBrowser/.test(ua) && !inApp;
+const installed = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+let evt = null, settled = false;
+function done() { settled = true; ['install', 'chrome', 'ios'].forEach(id => show(id, false)); show('open');
+  $('msg').innerHTML = '<b>Installed!</b> The game is on your phone now.<br>Next time open <b>Noctis BG</b> from your home screen or apps list.'; $('note').textContent = ''; }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); evt = e; if (settled) return; settled = true;
+  show('chrome', false); show('install'); $('msg').innerHTML = 'Tap the button and then <b>Install</b>.'; });
+addEventListener('appinstalled', done);
+$('install').onclick = async () => { if (!evt) return; const e = evt; evt = null; e.prompt();
+  const r = await e.userChoice.catch(() => ({}));
+  if (r.outcome === 'accepted') { show('install', false); $('msg').innerHTML = 'Installing… <b>wait a few seconds</b>.'; setTimeout(done, 4000); }
+  else $('msg').innerHTML = 'No problem. You can install it later, or play in the browser.'; };
+if (installed()) { location.replace('/play?app=1'); }
+else if (iOS) { settled = true; show('ios'); $('msg').innerHTML = /CriOS|FxiOS|EdgiOS/.test(ua) || inApp ? 'Open this page in <b>Safari</b>, then:' : 'Put the game on your home screen:'; }
+else if (android && !chrome) {
+  // a QR scanner / in-app browser / other browser: open this same page in Chrome (it can install the game properly)
+  const fallback = encodeURIComponent(location.href);
+  $('chrome').href = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
+  setTimeout(() => { if (settled) return; settled = true; show('chrome'); $('msg').innerHTML = 'To install the game, open this page in <b>Chrome</b>.'; $('note').textContent = 'No Chrome? Use “Play in the browser”.'; }, 1800);
+} else if (chrome) {
+  // Chrome only offers the install once it has looked at the page; if it never does, the game is probably installed already
+  setTimeout(() => { if (settled) return; settled = true; show('open');
+    $('msg').innerHTML = 'If you already installed it, open <b>Noctis BG</b> from your home screen.'; $('note').innerHTML = 'Not there? Chrome menu <b>⋮</b> → <b>Add to Home screen</b> / <b>Install app</b>.'; }, 4500);
+} else { settled = true; $('msg').innerHTML = 'Open this page on your <b>phone</b> to install the game.'; }
+</script>
+</body></html>

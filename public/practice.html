@@ -23,6 +23,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .slash{width:64px;height:4px;background:var(--red);transform:skewX(-30deg)}
 input{font:inherit;font-weight:700;font-size:22px;width:min(320px,86vw);color:var(--ink);background:#ffffff0d;border:1.5px solid var(--line);border-radius:4px;padding:12px 14px;outline:none;-webkit-user-select:text;user-select:text}
 input:focus{border-color:var(--red)}
+#roomList{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;min-height:0}#roomList button{font-family:var(--head);font-size:20px;letter-spacing:.2em;padding:6px 14px;border-radius:8px;border:2px solid #2ee6d6;background:#2ee6d61a;color:#fff}#roomList small{width:100%;text-align:center;font-size:12px;letter-spacing:.2em;color:var(--dim)}
 #code{text-transform:uppercase;letter-spacing:.4em;text-align:center;font-family:var(--head);font-size:34px}
 .btn{font-family:var(--head);font-size:26px;letter-spacing:.06em;color:#fff;background:var(--red);border:0;padding:12px 34px;cursor:pointer;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);min-width:220px}
 .btn:active{filter:brightness(.85)}
@@ -233,7 +234,7 @@ window.addEventListener('error',e=>{const s=e.target&&e.target.tagName==='SCRIPT
 
 <section id="join" class="screen hidden">
   <h1 class="brand">NOCTIS<small>BATTLEGROUNDS</small></h1><div class="slash"></div>
-  <div class="lbl">Practice arena · keyboard &amp; mouse</div><input id="code" type="hidden" value="PRAC">
+  <div class="lbl">Practice arena · keyboard &amp; mouse</div><input id="code" type="hidden" value="PRAC"><div id="roomList"></div>
   <div class="lbl">Your name</div><input id="name" maxlength="14" autocomplete="off">
   <button class="btn" id="joinBtn">JOIN</button><div class="err" id="err"></div>
   <div class="appRow" id="appRow1"></div>
@@ -303,7 +304,8 @@ addEventListener('appinstalled',()=>{installEvt=null;installHint();if($('install
   d.innerHTML=`<div><img src="icon-192.png" alt=""><b>NOCTIS BG IS INSTALLED</b><p>Look for this icon on your <b>home screen</b> or in your <b>apps list</b> (swipe up from the bottom).<br>Next time, open the game from there: full screen and faster.</p><button class="btn" id="instOk">GOT IT · KEEP PLAYING</button></div>`;
   document.body.appendChild(d);$('instOk').onclick=()=>d.remove();});
 // before the lobby: "add to home screen" (when the browser offers it) and "full screen" (when playing in a browser tab)
-function installHint(){return;const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const isApp=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches&&!document.fullscreenElement||/[?&]app=1/.test(location.search);
+function installHint(){return;const standalone=isApp();
   for(const id of ['appRow0','appRow1']){const el=$(id);if(!el)continue;el.innerHTML='';if(standalone)continue;
     if(installEvt){const b=document.createElement('button');b.className='btn ghost';b.textContent='📲 ADD TO HOME SCREEN';b.onclick=async()=>{const e=installEvt;installEvt=null;try{e.prompt();await e.userChoice;}catch(x){}installHint();};el.appendChild(b);}
     else if(/iPhone|iPad/.test(navigator.userAgent)){const b=document.createElement('button');b.className='btn ghost';b.textContent='📲 HOW TO INSTALL';b.onclick=()=>{const g=$('iosGuide');if(g){show('setup');g.classList.remove('hidden');}};el.appendChild(b);}
@@ -330,7 +332,7 @@ async function ensureInstalled(){
   $('instGo').textContent=first?'INSTALL':'UPDATE';
   // iPhone / iPad in the browser: show how to put the game on the home screen first (it installs itself there)
   const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  const standalone=isApp();
   let skip=false;try{skip=!!localStorage.getItem('nbg_iosSkip');}catch(e){}
   if(iOS&&!standalone&&first&&!skip&&!live){
     show('iosGuide');show('iosSkip');show('instGo',false);$('instMeta').innerHTML='Put the game on your home screen to play full screen.<br><b>'+MB(total)+'</b> · only once';
@@ -621,6 +623,13 @@ socket.on('frz',sec=>{S.frozenUntil=performance.now()/1000+sec;setZoom(false);})
 const qs=new URLSearchParams(location.search);
 let saved='';try{saved=localStorage.getItem('nbg_name')||'';}catch(e){}$('name').value=saved||'Leo';$('code').value='PRAC';
 show('join');S.phase='join';
+// the installed app opens without a room code (and the old one from last class is no longer valid): offer the open rooms
+async function findRooms(force){if(qs.get('r')&&!force)return;let L=[];try{L=await (await fetch('/rooms',{cache:'no-store'})).json();}catch(e){return;}
+  const box=$('roomList');if(!box)return;const cur=$('code').value.trim().toUpperCase();box.innerHTML='';
+  if(L.length===1&&L[0].code!==cur){$('code').value=L[0].code;$('err').textContent='';}
+  if(L.length>1){box.innerHTML='<small>OPEN ROOMS · TAP YOURS</small>'+L.map(r=>`<button data-r="${r.code}">${r.code}</button>`).join('');
+    box.onclick=e=>{const b=e.target.closest('[data-r]');if(b){$('code').value=b.dataset.r;$('err').textContent='';}};}}
+findRooms();
 // a reload in the middle of a session (refresh, new version) rejoins automatically, straight into the running match
 let AUTO=null;let rejoinTries=0;
 function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name=$('name').value.trim();if(!code||!name){if(!auto)$('err').textContent='Write the code and your name.';return;}
@@ -628,7 +637,7 @@ function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name
   socket.emit('join',{code,name,pid,look:S.look,medal:myMedal()},res=>{if(!res||!res.ok){
       // the server may have restarted with a new version: wait for the big screen to open the room again
       if(auto&&S.code&&rejoinTries++<30){$('err').textContent='Reconnecting to the arena…';if(S.phase!=='join'){enterJoinScreen();}setTimeout(()=>doJoin(true),2500);return;}
-      $('err').textContent=res?res.error:'No connection';return;}
+      $('err').textContent=res?res.error:'No connection';if(res&&/not found/i.test(res.error))findRooms(true);return;}
     rejoinTries=0;$('err').textContent='';
     try{localStorage.setItem('nbg_name',name);}catch(e){}
     Object.assign(S,{n:res.n,pid:res.pid,code,name:res.you.name,team:res.you.team,skin:res.you.skin,rules:res.rules});if(res.you.look)S.look=res.you.look;
@@ -636,7 +645,7 @@ function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name
     if(res.phase==='match'&&res.state){S.live=true;enterMatch();onSpawn(res.state);}else if(res.phase==='match'){S.live=true;enterMatch();}else if(res.phase==='countdown')enterMatch();else if(res.phase==='end'&&res.result)showEnd(res.result);else enterLobby();});}
 $('joinBtn').onclick=()=>doJoin();$('name').addEventListener('keydown',e=>{if(e.key==='Enter')doJoin();});
 
-function enterJoinScreen(){S.phase='join';S.live=false;S.alive=false;document.body.classList.remove('playing');['lobby','hud','ctrl','dead','end'].forEach(id=>show(id,false));show('join');}
+function enterJoinScreen(){S.phase='join';S.live=false;S.alive=false;document.body.classList.remove('playing');['lobby','hud','ctrl','dead','end'].forEach(id=>show(id,false));show('join');findRooms(true);}
 // a new version is live: reload as soon as we are not in the middle of a match
 let NEED_RELOAD=false;
 function safeReload(){if(NEED_RELOAD&&(S.phase==='join'||S.phase==='lobby'))location.reload();}

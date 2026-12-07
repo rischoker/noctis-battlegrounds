@@ -30,11 +30,16 @@ const MANIFEST = {}, SIZE = {};
 const BUILD = sha(JSON.stringify(MANIFEST));
 const SW_SRC = fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replace("'__MANIFEST__'", JSON.stringify(MANIFEST)).replace('__BUILD__', BUILD);
 const PAGES = {};
-for (const f of ['index.html', 'play.html', 'practice.html']) if (fs.existsSync(path.join(PUB, f))) PAGES[f] = fs.readFileSync(path.join(PUB, f), 'utf8').replace(/__BUILD__/g, BUILD);
+for (const f of ['index.html', 'play.html', 'practice.html', 'get.html']) if (fs.existsSync(path.join(PUB, f))) PAGES[f] = fs.readFileSync(path.join(PUB, f), 'utf8').replace(/__BUILD__/g, BUILD);
 const page = f => (_q, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('html').send(PAGES[f]); };
 app.get(['/', '/index.html'], page('index.html'));
 app.get(['/play', '/play.html'], page('play.html'));
 app.get(['/practice', '/practice.html'], page('practice.html'));
+// the "install the app" page the projector's second QR opens (one tap to install on Android, a guide on iPhone)
+app.get(['/get', '/get.html'], page('get.html'));
+// open rooms (a big screen is connected): the installed app opens without a code, so it offers today's room by itself
+app.get('/rooms', (_q, res) => { res.setHeader('Cache-Control', 'no-store');
+  res.json([...rooms.values()].filter(r => r.hostSid && io.sockets.sockets.get(r.hostSid)).sort((a, b) => b.last - a.last).slice(0, 6).map(r => ({ code: r.code, n: humans(r).length, phase: r.phase }))); });
 app.get('/sw.js', (_q, res) => { res.setHeader('Cache-Control', 'no-cache'); res.type('application/javascript').send(SW_SRC); });
 app.get('/build', (_q, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build: BUILD }); });
 // what a phone installs before it can play (the projector-only music, announcer and Noctis story lines stay out)
