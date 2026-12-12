@@ -13,6 +13,8 @@ const A = require('./public/shared/arena.js');
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
 const app = express();
+// Llave del Rischoker Arcade: la pantalla del profe solo abre con el pase que da el hub (celulares: /play, /practice, /get).
+app.use(require('./arcade-pass')({ game: 'noctisbg', isTeacher: (p) => ['/', '/index', '/index.html'].includes(p) }));
 app.disable('x-powered-by');
 app.use(compression());
 /* ---------- build fingerprint ----------
