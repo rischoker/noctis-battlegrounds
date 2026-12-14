@@ -365,8 +365,8 @@ function addM(root, geo, mat, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1) { const m
 function lambertize(o) { o.traverse(m => { if (m.isMesh) { const s = m.material; m.material = new THREE.MeshLambertMaterial({ map: s.map || null, color: s.color, transparent: s.transparent, alphaTest: s.alphaTest || (s.transparent ? 0.5 : 0), side: THREE.DoubleSide }); } }); return o; }
 function groundPlane(root, M, tex, tile = 4, outerCol, outerR = 170) {
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(2 * M.W, 2 * M.D), new THREE.MeshLambertMaterial({ map: tex }));
-  fl.geometry.attributes.uv.array.forEach((v, i, arr) => { arr[i] = v * (i % 2 ? 2 * M.D : 2 * M.W) / tile; }); fl.rotation.x = -Math.PI / 2; fl.position.y = M.BASE; root.add(fl);
-  if (outerCol != null) { const o = new THREE.Mesh(new THREE.CircleGeometry(outerR, 48), new THREE.MeshLambertMaterial({ color: outerCol })); o.rotation.x = -Math.PI / 2; o.position.y = M.BASE - 0.03; root.add(o); }
+  fl.geometry.attributes.uv.array.forEach((v, i, arr) => { arr[i] = v * (i % 2 ? 2 * M.D : 2 * M.W) / tile; }); fl.rotation.x = -Math.PI / 2; fl.position.y = M.BASE; fl.userData.noCast = true; root.add(fl);
+  if (outerCol != null) { const o = new THREE.Mesh(new THREE.CircleGeometry(outerR, 48), new THREE.MeshLambertMaterial({ color: outerCol })); o.rotation.x = -Math.PI / 2; o.position.y = M.BASE - 0.03; o.userData.noCast = true; root.add(o); }
   return fl;
 }
 // a ring of instanced trees (or rocks, pines…) around the arena for depth
@@ -704,8 +704,34 @@ export async function buildArena(scene, M, { onProgress } = {}) {
   crystal.position.copy(res.centre); root.add(crystal);
   const cg = glowSprite(res.crystal, res.small ? 3 : 5, 0.8); cg.position.copy(res.centre); root.add(cg);
   const c0 = res.centre.y;
+  // sun shadows: the theme's strongest directional light casts a small shadow box that follows the camera's focus.
+  // Solid lit meshes receive and cast; glows, sprites, water and unlit decoration stay out. The page decides if it is on.
+  let sun = null; root.traverse(o => { if (o.isDirectionalLight && (!sun || o.intensity > sun.intensity)) sun = o; });
+  const SH = 19, sunDir = sun ? sun.position.clone().normalize() : new THREE.Vector3(0.4, 1, 0.3).normalize(); sunDir.y *= 0.75; sunDir.normalize(); // a lower sun: longer shadows
+  // fake ambient occlusion: a soft dark skirt on the floor around the foot of every wall, crate and pillar (one draw call)
+  { const pos = [], col = [], AOK = new Set(['outer', 'wall', 'rock', 'pillar', 'crate', 'house', 'stem', 'tower', 'acorn', 'nut', 'pebble', 'cup', 'shelf', 'barrel', 'hedge', 'log', 'stump', 'mast', 'statue', 'block', 'cabin', 'ice']);
+    const R = 0.95, A0 = 0.42;
+    for (const b of M.BLOCKS) { if (b.y1 - b.y0 < 0.9 || !(AOK.has(b.k) || b.y1 - b.y0 >= 2.5) || b.k === 'leaf') continue;
+      const c = b.c ?? 1, sn = b.s ?? 0, hw = b.w / 2, hd = b.d / 2, y = b.y0 + 0.02;
+      const P = (lx, lz) => [b.x + lx * c + lz * sn, b.z - lx * sn + lz * c];
+      const ring = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+      for (let i = 0; i < 4; i++) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % 4]; // mitred: each corner pushes out diagonally
+        const a0 = P(ax, az), b0 = P(bx, bz), a1 = P(ax + Math.sign(ax) * R, az + Math.sign(az) * R), b1 = P(bx + Math.sign(bx) * R, bz + Math.sign(bz) * R);
+        pos.push(a0[0], y, a0[1], b0[0], y, b0[1], b1[0], y, b1[1], a0[0], y, a0[1], b1[0], y, b1[1], a1[0], y, a1[1]);
+        col.push(0, 0, 0, A0, 0, 0, 0, A0, 0, 0, 0, 0, 0, 0, 0, A0, 0, 0, 0, 0, 0, 0, 0, 0); } }
+    if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide })); m.renderOrder = -1; m.userData.noCast = true; root.add(m); } }
+  const fills = []; root.traverse(o => { if (o.isHemisphereLight || o.isAmbientLight) { o.userData.i0 = o.intensity; fills.push(o); } }); if (sun) sun.userData.i0 = sun.intensity;
+  if (sun) { const c = sun.shadow.camera; c.left = -SH; c.right = SH; c.top = SH; c.bottom = -SH; c.near = 1; c.far = 160; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.12; sun.shadow.radius = 3; root.add(sun.target); }
+  root.traverse(o => { if (!(o.isMesh || o.isInstancedMesh) || o.isSprite) return; const ms = Array.isArray(o.material) ? o.material : [o.material];
+    if (ms.some(m => !m || m.transparent || m.isMeshBasicMaterial || m.blending === THREE.AdditiveBlending || m.isShaderMaterial)) return;
+    o.receiveShadow = true; o.castShadow = !o.userData.noCast; });
   return {
-    root, obj, centre: res.centre,
+    root, obj, centre: res.centre, sun,
+    // focus = the point the shadow box centres on (the local player); on = shadows wanted by the page
+    shadows(on, focus) { if (!sun) return; if (sun.castShadow !== !!on) { sun.castShadow = !!on; // with real shadows the sun gets stronger and the sky light softer: more contrast and depth
+        sun.intensity = sun.userData.i0 * (on ? 1.75 : 1); for (const h of fills) h.intensity = h.userData.i0 * (on ? 0.55 : 1); } if (!on || !focus) return;
+      const sx = Math.round(focus.x * 2) / 2, sz = Math.round(focus.z * 2) / 2; sun.target.position.set(sx, 0, sz); sun.position.set(sx + sunDir.x * 80, sunDir.y * 80, sz + sunDir.z * 80); sun.target.updateMatrixWorld(); },
     update(dt, t, st, posOf) { crystal.rotation.y += dt * 0.8; crystal.position.y = c0 + Math.sin(t * 1.3) * 0.25; cg.position.copy(crystal.position); if (res.update) res.update(dt, t); obj.update(dt, t, st, posOf); },
     dispose() {
       scene.remove(root);

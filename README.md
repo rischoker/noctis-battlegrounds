@@ -129,6 +129,13 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **La app ya no se queda con el código viejo:** al abrirla desde el ícono (sin código en el enlace), pregunta al servidor qué salas están abiertas (`/rooms`); si hay una sola, la escribe sola; si hay varias, las muestra para tocarla. También lo hace cuando sale "Room not found".
 - La app se reconoce como instalada también en pantalla completa (antes seguía mostrando "Add to home screen" dentro de la app).
 
+## Pasada AAA (dic 2026)
+- **Transmisión 3D en vivo en el proyector:** durante la partida el proyector ya no muestra solo el mapa 2D: muestra la arena en 3D con todos los magos, sus hechizos, anillos en las eliminaciones y una **cámara director** que sigue la acción (dónde vuelan los hechizos en los últimos 3 s, corta a cada eliminación, busca el ángulo más bajo que vea por encima de muros y torres). Las copas de árboles y techos se vuelven transparentes en esta vista. El mapa táctico queda como **minimapa** abajo a la derecha, con la etiqueta LIVE. Botón **VIEW · MAP / VIEW · 3D** (o tecla **V**) para cambiar; se recuerda en ese PC. Si el PC va lento, primero apaga las sombras y luego vuelve solo al mapa 2D.
+- **Sombras reales del sol** (teléfono y proyector): la luz direccional más fuerte del tema proyecta sombras en una caja de ~38 m que sigue al jugador (o a la cámara del proyector); con sombras el sol se hace más fuerte y el cielo más suave, para dar contraste. En el teléfono vienen activadas salvo en teléfonos modestos, se pueden cambiar en ⚙ → GRAPHICS → Shadows, y si el teléfono va lento se apagan solas.
+- **Oclusión ambiental falsa:** una franja oscura suave en el piso al pie de cada muro, caja y pilar (una sola llamada de dibujo por mapa).
+- **Feedback de combate en el teléfono:** arco rojo en el borde de la pantalla que señala de dónde vino el golpe, pulso rojo cuando la vida está baja (<35), marcas de quemadura donde caen los hechizos (24 en un pool, se desvanecen), y al eliminar a alguien: mini pausa de 90 ms, sacudida y golpe de FOV. Viñeta cinematográfica suave.
+- **Arreglos:** la cuenta atrás del teléfono sigue al reloj y se corta al empezar la partida (antes un teléfono lento podía mostrar "2" o el nombre del modo encima del juego); favicon (404).
+
 ## Autoría y créditos
 
 © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). Idea, diseño y código: todos los derechos reservados.

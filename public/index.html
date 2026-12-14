@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Noctis Battlegrounds</title>
+<link rel="icon" href="icon-192.png"><title>Noctis Battlegrounds</title>
 <meta name="author" content="Leonardo Pérez Espinosa (Rischoker Arcade)">
 <!-- Noctis Battlegrounds · original game concept and design © 2026 Leonardo Pérez Espinosa (Rischoker Arcade). All rights reserved. -->
 <link rel="stylesheet" href="vendor/fonts.css">
@@ -92,6 +92,10 @@ body.end #table{font-size:18px;min-width:0;width:calc(42vw / var(--k,1))}body.en
 .prow .hp{grid-column:1/3;height:6px;background:#ffffff1a}.prow .hp i{display:block;height:100%}
 .prow.dead{opacity:.4}.prow .kd{color:var(--dim);font-size:17px}
 #mapWrap{position:relative;display:grid;place-items:center;min-height:0}
+/* broadcast view: the 3D match shows through, side panels become glass, the map becomes a minimap */
+body.spec #matchUI{background:none}body.spec .side{background:#0b131bb8;align-self:start}body.spec #topbar div{background:#0b131be0}
+body.spec #map{position:absolute;left:auto;top:auto;right:10px;bottom:10px;width:30%;height:36%;background:#0b131bd0;border:1px solid #ffffff26}
+body.spec #killcam{top:16%}body.spec #mapWrap::after{content:'LIVE';position:absolute;left:4px;top:6px;font-family:var(--head);font-size:26px;letter-spacing:.12em;color:#fff;background:#ff4655;padding:2px 12px}
 #map{position:static;width:100%;height:100%}
 #feedH{position:absolute;top:8px;right:10px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;font-size:20px}
 #feedH div{background:#0f1923dd;padding:3px 10px;animation:fin .3s}
@@ -234,7 +238,7 @@ window.__BOOT=(async()=>{try{
   <div id="topbar"><div id="mA">0</div><div id="mT">4:00<small>FIRST TO 25</small></div><div id="mB">0</div></div>
   <div class="side" id="sideA"><h3 id="hA" style="color:var(--cyan)">ILLUMINATION</h3><div id="rowsA"></div></div>
   <div id="mapWrap"><canvas id="map"></canvas><div id="feedH"></div><div id="killcam"><b id="kcT">DOUBLE KILL</b><span id="kcS"></span></div></div>
-  <div class="side" id="sideB"><h3 id="hB" style="color:var(--red)">ECLIPSE</h3><div id="rowsB"></div><div style="margin-top:20px"><button class="btn ghost small" id="endNow">END MATCH</button></div></div>
+  <div class="side" id="sideB"><h3 id="hB" style="color:var(--red)">ECLIPSE</h3><div id="rowsB"></div><div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" id="viewBtn">VIEW · MAP</button><button class="btn ghost small" id="endNow">END MATCH</button></div></div>
 </div>
 <div id="bigCount" class="hidden"></div>
 
@@ -339,7 +343,7 @@ function callout(key){const a=ac();const buf=VO[key];if(!a||!buf)return false;du
 
 /* ---------- 3D: lobby stage, intro line-up, podium ---------- */
 const canvas=$('c');const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
-renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
 const camera=new THREE.PerspectiveCamera(38,1,.1,200);
 let K=1;function resize(){K=clamp(Math.min(innerWidth/2560,innerHeight/1440),.5,1.5);document.documentElement.style.setProperty('--k',K.toFixed(4));renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();sizeMap();}
 addEventListener('resize',resize);
@@ -485,21 +489,21 @@ socket.on('phase',d=>{if(d.rules)H.rules=d.rules;if(d.cfg)applyCfg(d.cfg);
   if(d.phase==='lobby'){toLobby();}
   if(d.phase==='countdown'){H.phase='countdown';playIntro(d.in||7);}
   if(d.phase==='match'){H.phase='match';showMatch();}});
-socket.on('s',d=>{H.left=d.l;H.obj=d.m||{};if(H.obj.sc)H.score=H.obj.sc;annCheck();const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.prot=!!(f&8);s.t=t;if(k!=null)s.k=k;}});
+socket.on('s',d=>{H.left=d.l;H.obj=d.m||{};if(H.obj.sc)H.score=H.obj.sc;annCheck();const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.y=y||0;s.f=f;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.prot=!!(f&8);s.t=t;if(k!=null)s.k=k;}});
 const SHOTS=new Map();const MARKS=[];
 // ultimates on the tactical map: a coloured blast ring (meteor, comets, nova, growth) or a thick line (beam, chain) and the spell's name
 const UFX=[],ULTN=['WILD GROWTH','METEOR','ARCANE BEAM','FROST NOVA','STORM CHAIN','COMET RAIN'];
-socket.on('ult',d=>{const t=performance.now(),c=SKC[d.s]||'#fff';
+socket.on('ult',d=>{specUlt(d);const t=performance.now(),c=SKC[d.s]||'#fff';
   if(d.k==='arcane')UFX.push({t,c,life:.9,line:[[d.x0,d.z0],[d.x1,d.z1]],w:9});
   else if(d.k==='lightning')UFX.push({t,c,life:1,line:(d.chain||[]).map(p=>[p[0],p[2]]),w:4});
   else UFX.push({t,c,life:d.k==='fire'?(d.delay||1):d.k==='star'?2.3:1.1,x:d.x,z:d.z,r:d.r||(d.k==='star'?4.4:5.2),warn:d.k==='fire'||d.k==='star'});
   UFX.push({t,c,life:2,x:d.x0,z:d.z0,txt:ULTN[d.s]||'ULTIMATE'});
   {const now=performance.now();if(now>calloutBusy&&callout('ult'+d.s))calloutBusy=now+2200;}});
-socket.on('ulth',d=>{UFX.push({t:performance.now(),c:SKC[d.s]||'#fff',life:.7,x:d.x,z:d.z,r:d.r||3,boom:1});});
-socket.on('shot',d=>{SHOTS.set(Math.random(),{x0:d.x0,z0:d.z0,x1:d.x1,z1:d.z1,s:d.s,t:performance.now()});MARKS.push({x:d.x1,z:d.z1,t:performance.now(),hit:!!d.h,c:d.hd?'#ffcf6b':'#fff'});});
+socket.on('ulth',d=>{specUlt(Object.assign({k:'boom'},d));UFX.push({t:performance.now(),c:SKC[d.s]||'#fff',life:.7,x:d.x,z:d.z,r:d.r||3,boom:1});});
+socket.on('shot',d=>{specShot(d);SHOTS.set(Math.random(),{x0:d.x0,z0:d.z0,x1:d.x1,z1:d.z1,s:d.s,t:performance.now()});MARKS.push({x:d.x1,z:d.z1,t:performance.now(),hit:!!d.h,c:d.hd?'#ffcf6b':'#fff'});});
 const pcol=p=>p?(H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color):'#fff';
 let calloutBusy=0;
-socket.on('k',d=>{if(d.score)H.score=d.score;const a=H.players.get(d.a),v=H.players.get(d.v);if(v){v.d=(v.d||0)+1;v.alive=false;}
+socket.on('k',d=>{specKill(d);if(d.score)H.score=d.score;const a=H.players.get(d.a),v=H.players.get(d.v);if(v){v.d=(v.d||0)+1;v.alive=false;}
   MARKS.push({x:d.vx,z:d.vz,t:performance.now(),kill:true,c:pcol(a)});
   const el=document.createElement('div');el.innerHTML=`<span style="color:${pcol(a)}">${esc(a?a.name:'?')}</span> ${d.hd?'<b style="color:#ffcf6b">◎</b>':'✦'} <span style="color:${pcol(v)}">${esc(v?v.name:'?')}</span>`;$('feedH').prepend(el);setTimeout(()=>el.remove(),6000);while($('feedH').children.length>6)$('feedH').lastChild.remove();
   SFX.kill();
@@ -539,9 +543,9 @@ if(sessionStorage.getItem('nbg_open')){sessionStorage.removeItem('nbg_open');ope
 document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{const t=b.dataset.bot[0],op=b.dataset.bot[1];if(H.cfg.mode==='ffa'&&op==='+'){socket.emit('host:bot',{add:true});return;}
   if(op==='+')socket.emit('host:bot',{add:true,team:t});else{const bot=[...H.roster].reverse().find(p=>p.bot&&p.team===t);if(bot)socket.emit('host:bot',{n:bot.n});}});
 $('shuffle').onclick=()=>socket.emit('host:shuffle');$('balance').onclick=()=>socket.emit('host:balance');$('startBtn').onclick=()=>{ac();socket.emit('host:start');};
-$('endNow').onclick=()=>socket.emit('host:end');$('again').onclick=()=>socket.emit('host:start');$('toLobby').onclick=()=>socket.emit('host:lobby');
+$('endNow').onclick=()=>socket.emit('host:end');$('viewBtn').onclick=specToggle;$('again').onclick=()=>socket.emit('host:start');$('toLobby').onclick=()=>socket.emit('host:lobby');
 function resetStage(){CH.clearBeams();for(const e of STAGE.values())e.beamed=false;spot.visible=false;conf.visible=false;cat.root.position.set(0,0,0);for(const e of STAGE.values()){e.g.visible=true;e.w.pose&&e.w.pose(null);e.w.root.traverse(o=>{if(o.material&&o.material.color&&o.userData.dim){o.material.color.copy(o.userData.dim);delete o.userData.dim;}});}}
-function toLobby(){setTimeout(safeReload,300);$('outro').classList.remove('on');document.body.classList.remove('outro');music('lobby');document.body.classList.remove('introing');document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
+function toLobby(){setTimeout(safeReload,300);document.body.classList.remove('spec');$('outro').classList.remove('on');document.body.classList.remove('outro');music('lobby');document.body.classList.remove('introing');document.body.classList.remove('end','match');H.phase='lobby';show('lobbyUI');show('matchUI',false);show('endUI',false);show('bigCount',false);show('intro',false);use3D=true;resetStage();CAM.mode='lobby';layoutStage(H.roster);for(const e of STAGE.values())e.w.play('idle');cat.play('greet');}
 
 /* ---------- intro: COD-style line-up (7 s) ---------- */
 const CAM={mode:'lobby',t:0,pos:V(0,2.6,13.5),look:V(0,1.3,0)};
@@ -568,12 +572,12 @@ function teleport(){const list=[];for(const [n,e] of STAGE){const p=H.roster.fin
 window.__teleport=teleport;
 /* ---------- match: tactical map (2D, light for the classroom PC) ---------- */
 let use3D=true;const map=$('map');const mg=map.getContext('2d');let MS=1,MOX=0,MOZ=0;
-function sizeMap(){const w=map.parentElement.clientWidth,h=map.parentElement.clientHeight;if(!w||!h)return;const dpr=Math.min(devicePixelRatio,1.5)*K;map.width=w*dpr;map.height=h*dpr;
+function sizeMap(){const w=map.clientWidth||map.parentElement.clientWidth,h=map.clientHeight||map.parentElement.clientHeight;if(!w||!h)return;const dpr=Math.min(devicePixelRatio,1.5)*K;map.width=w*dpr;map.height=h*dpr;
   MS=Math.min(map.width/(2*A.W+4),map.height/(2*A.D+4));MOX=map.width/2;MOZ=map.height/2;}
 const mx=x=>MOX+x*MS,mz=z=>MOZ+z*MS;
 function showMatch(){const tp=1150-(performance.now()-(H.tpT||0));if(tp>0&&tp<1150){setTimeout(()=>{if(H.phase==='match')showMatch();},tp);return;}music('match');document.body.classList.remove('introing');document.body.classList.add('match');show('bigCount');$('bigCount').textContent='FIGHT!';setTimeout(()=>{if(H.phase==='match')show('bigCount',false);},900);use3D=false;show('intro',false);show('lobbyUI',false);show('endUI',false);show('matchUI');H.score={A:0,B:0};for(const p of H.players.values()){p.k=0;p.d=0;p.hp=100;}$('feedH').innerHTML='';
   const ffa=H.cfg.mode==='ffa';$('hA').textContent=ffa?'LEADERBOARD':TEAM.A.short;$('hB').textContent=ffa?'':TEAM.B.short;$('hA').style.color=ffa?'#ffcf6b':TEAM.A.color;
-  requestAnimationFrame(()=>{sizeMap();paintSides();});}
+  specStart();requestAnimationFrame(()=>{sizeMap();paintSides();});}
 function paintSides(){const ffa=H.cfg.mode==='ffa';
   if(ffa){const ranked=[...H.players.values()].sort((a,b)=>(b.k||0)-(a.k||0));$('mA').textContent=ranked[0]?ranked[0].k||0:0;$('mB').textContent=ranked[1]?ranked[1].k||0:0;
     const row=(p,i)=>`<div class="prow${p.alive?'':' dead'}"><span style="color:${SKC[p.skin]}">${i+1}. ${esc(p.name)}</span><span class="kd">${p.k||0} / ${p.d||0}</span><div class="hp"><i style="width:${clamp(p.hp,0,100)}%;background:${SKC[p.skin]}"></i></div></div>`;
@@ -641,7 +645,7 @@ function fbLine(s){const f=[];
   if(s.caps)f.push(s.caps+' grimoire capture'+(s.caps>1?'s':'')+'.');if(s.hill>=20)f.push(s.hill+' s holding the hill.');
   if(s.hs>=3)f.push(s.hs+' headshots: precise aim.');if(s.streak>=4)f.push('Streak of '+s.streak+' eliminations.');if(s.dmg>=600)f.push('Huge damage: '+s.dmg+'.');
   return f.length?f.join(' '):'Keep practising movement and cover.';}
-function onEnd(r){
+function onEnd(r){document.body.classList.remove('spec');
   // the replay comes first (only for a match that just ended, not when the projector reopens on the results)
   if(H.potm&&H.potm.id===r.id&&H.phase==='match'&&!r._rp){r._rp=1;H.phase='replay';H.result=r;show('bigCount',false);
     // outro first (3.4 s): the map freezes grey, "MATCH OVER" slams in with the winner, the screen fades to dark; then the replay
@@ -693,7 +697,7 @@ function rpBeam(x0,y0,z0,x1,y1,z1,col,hd){const a=V(x0,y0,z0),b=V(x1,y1,z1),L=a.
   RP.beams.push({m,g,t:0});}
 function runReplay(d){return new Promise(async done=>{
   await prepReplay(d.map);if(!RP.arena||!d.f.length){done();return;}
-  for(const e of RP.ents.values())RP.scene.remove(e.g);RP.ents.clear();
+  specHide();specFade(false);for(const e of RP.ents.values())RP.scene.remove(e.g);RP.ents.clear();
   for(const p of d.players){const g=new THREE.Group();const w=KIT.makeAvatar(p.skin,p.look);w.root.scale.setScalar(1.15);g.add(w.root);
     if(p.n===d.n){const tag=nameTag(p.name,d.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color,p.medal|0);tag.position.y=2.25;g.add(tag);}
     g.visible=false;RP.scene.add(g);RP.ents.set(p.n,{g,w,p,alive:false,x:0,z:0});}
@@ -728,11 +732,76 @@ function rpUpdate(dt){const d=RP.d;RP.t+=dt;const t=Math.max(0,RP.t);
   if(RP.t>=d.len+.4){RP.active=false;show('potm',false);const f=RP.done;RP.done=null;f&&f();}}
 function playBuf(b,v){const a=ac();if(!a)return;const s=a.createBufferSource(),g=a.createGain();g.gain.value=v;s.buffer=b;s.connect(g).connect(bus('sfx'));s.start();}
 
+
+/* ---------- live 3D broadcast: the projector shows the match itself, a director camera follows the action ----------
+   It reuses the replay's scene and arena (built while the intro plays). The tactical map shrinks into a minimap.
+   V (or the VIEW button) switches between the broadcast and the full tactical map; a slow PC falls back to the map by itself. */
+const SP={want:localStorage.getItem('nbg_view')!=='map',ents:new Map(),cam:new THREE.PerspectiveCamera(46,1,.5,400),cp:V(),cl:V(),fx:0,fz:0,yaw:.6,dist:24,hot:[],focus:null,focusUntil:0,beams:[],rings:[],fa:0,fn:0,slow:0,shadows:true,started:false};
+const specOK=()=>SP.want&&RP.arena&&RP.map===H.cfg.map&&!RP.active&&H.phase==='match';
+function specStart(){SP.started=true;SP.hot=[];SP.focus=null;SP.cp.set(0,0,0);SP.slow=0;SP.fa=SP.fn=0;specLayout();}
+function specLayout(){document.body.classList.toggle('spec',!!(SP.want&&H.phase==='match'));const b=$('viewBtn');if(b)b.textContent=SP.want?'VIEW · MAP':'VIEW · 3D';requestAnimationFrame(sizeMap);}
+function specToggle(){SP.want=!SP.want;if(!SP.want)specFade(false);try{localStorage.setItem('nbg_view',SP.want?'3d':'map');}catch(e){}specLayout();}
+addEventListener('keydown',e=>{if((e.key==='v'||e.key==='V')&&H.phase==='match'&&!e.target.closest('input'))specToggle();});
+function specSync(){const col=p=>H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color;
+  for(const p of H.players.values()){let e=SP.ents.get(p.n);const lk=JSON.stringify(p.look||{});
+    if(e&&(e.skin!==p.skin||e.team!==p.team||e.lk!==lk)){RP.scene.remove(e.g);SP.ents.delete(p.n);e=null;}
+    if(!e){const g=new THREE.Group();const w=KIT.makeAvatar(p.skin,p.look);w.root.scale.setScalar(1.15);w.root.traverse(o=>{if(o.isMesh)o.castShadow=true;});g.add(w.root);
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.55,.75,28),new THREE.MeshBasicMaterial({color:col(p),transparent:true,opacity:.9,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.04;g.add(ring);
+      const tag=nameTag(p.name,col(p),p.medal|0);tag.position.y=2.6;tag.scale.multiplyScalar(1.9);g.add(tag);
+      g.visible=false;RP.scene.add(g);e={g,w,tag,skin:p.skin,team:p.team,lk,x:p.x||0,z:p.z||0,y:0,ry:p.ry||0,alive:false};SP.ents.set(p.n,e);}}
+  for(const [n,e] of SP.ents)if(!H.players.has(n)){RP.scene.remove(e.g);SP.ents.delete(n);}}
+function specHide(){for(const e of SP.ents.values())e.g.visible=false;for(const b of SP.beams){RP.scene.remove(b.m,b.g);b.m.geometry.dispose();}SP.beams=[];for(const r of SP.rings)RP.scene.remove(r.m);SP.rings=[];}
+function heat(x,z,w){SP.hot.push({x,z,w,t:performance.now()/1000});if(SP.hot.length>40)SP.hot.shift();}
+function specShot(d){if(!specOK())return;const e=SP.ents.get(d.o),col=SKC[d.s]||'#fff';heat(d.x1,d.z1,1);
+  const a=e&&e.g.visible?e.w.handWorld():V(d.x0,(d.y0||1.3),d.z0);const b=V(d.x1,d.y1??1.2,d.z1),L=a.distanceTo(b);if(L<.05)return;
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,1,6,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.95,depthWrite:false,blending:THREE.AdditiveBlending}));
+  m.geometry.rotateX(Math.PI/2);m.position.copy(a).lerp(b,.5);m.lookAt(b);m.scale.set(1,1,L);RP.scene.add(m);
+  const g=new THREE.Sprite(new THREE.SpriteMaterial({map:KIT.TEX_GLOW,color:col,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));g.position.copy(b);g.scale.setScalar(d.hd?3:1.8);RP.scene.add(g);
+  SP.beams.push({m,g,t:0});if(e)e.w.play('swing');if(d.h){const v=SP.ents.get(d.h);if(v)v.w.play('hit');}}
+function specKill(d){if(!specOK())return;const v=H.players.get(d.v);if(!v)return;heat(v.x,v.z,4);
+  // the director cuts to the elimination for a moment
+  SP.focus={x:v.x,z:v.z};SP.focusUntil=performance.now()/1000+2.4;specRing(v.x,(v.y||0)+.1,v.z,SKC[(H.players.get(d.a)||{}).skin]||'#fff',3.2,.8);}
+function specUlt(d){if(!specOK())return;const c=SKC[d.s]||'#ffcf6b';const x=d.x??d.x1??d.x0,z=d.z??d.z1??d.z0;if(x==null)return;heat(x,z,3);specRing(x,.15,z,c,d.r||5,d.k==='boom'?.7:1.2);}
+const SPRG=new THREE.RingGeometry(.86,1,48);
+function specRing(x,y,z,col,r,life){const m=new THREE.Mesh(SPRG,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.set(x,y,z);RP.scene.add(m);SP.rings.push({m,r,life,t:0});}
+// tree crowns, roofs and other things hanging over the play area turn see-through in the broadcast (not in the replay)
+function specFade(on){if(!RP.arena)return;if(SP.ovhFor!==RP.arena){SP.ovhFor=RP.arena;SP.ovh=[];const bb=new THREE.Box3(),seen=new Set();
+    RP.arena.root.traverse(o=>{if(!(o.isMesh||o.isInstancedMesh)||o.isSprite)return;bb.setFromObject(o);if(bb.isEmpty()||bb.min.y<3||bb.max.y-bb.min.y>16)return;
+      for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m&&!seen.has(m)&&!m.transparent){seen.add(m);SP.ovh.push(m);}});SP.faded=false;}
+  if(SP.faded===on)return;SP.faded=on;for(const m of SP.ovh){m.transparent=on;m.opacity=on?.3:1;m.depthWrite=!on;m.needsUpdate=true;}}
+function specUpdate(dt){specSync();specFade(true);const now=performance.now()/1000;let ax=0,az=0,an=0,minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9;
+  for(const [n,e] of SP.ents){const p=H.players.get(n);if(!p){e.g.visible=false;continue;}
+    const alive=!!p.alive;if(alive!==e.alive){if(e.alive&&!alive)e.w.play('die');else if(alive){e.w.play('revive');e.x=p.x;e.z=p.z;}e.alive=alive;}
+    const far=Math.hypot(p.x-e.x,p.z-e.z)>5,k=far?1:Math.min(1,dt*12),ox=e.x,oz=e.z;e.x+=(p.x-e.x)*k;e.z+=(p.z-e.z)*k;e.y+=((p.y||0)-e.y)*Math.min(1,dt*12);
+    let dr=(p.ry||0)-e.ry;dr=Math.atan2(Math.sin(dr),Math.cos(dr));e.ry+=dr*Math.min(1,dt*10);
+    e.g.position.set(e.x,e.y,e.z);e.g.rotation.y=e.ry;e.g.visible=alive||e.w._deadT>0;const moved=far?0:Math.hypot(e.x-ox,e.z-oz);
+    e.w.crouch(!!((p.f||0)&32));e.w.stride(alive?moved:0,dt,!!((p.f||0)&16));e.w.update(dt);
+    if(alive){ax+=e.x;az+=e.z;an++;minx=Math.min(minx,e.x);maxx=Math.max(maxx,e.x);minz=Math.min(minz,e.z);maxz=Math.max(maxz,e.z);}}
+  for(const b of SP.beams){b.t+=dt;const o=Math.max(0,1-b.t/.4);b.m.material.opacity=.95*o;b.g.material.opacity=o;}
+  SP.beams=SP.beams.filter(b=>{if(b.t<.4)return true;RP.scene.remove(b.m,b.g);b.m.geometry.dispose();b.m.material.dispose();b.g.material.dispose();return false;});
+  for(const r of SP.rings){r.t+=dt;const k=r.t/r.life;r.m.scale.setScalar(.3+r.r*k);r.m.material.opacity=.9*(1-k);}
+  SP.rings=SP.rings.filter(r=>{if(r.t<r.life)return true;RP.scene.remove(r.m);r.m.material.dispose();return false;});
+  // director: the kill it just cut to, else where the spells are flying (last 3 s), else the middle of the fight
+  let fx=0,fz=0,spread=10;
+  if(SP.focus&&now<SP.focusUntil){fx=SP.focus.x;fz=SP.focus.z;spread=4;}
+  else{let w=0,hx=0,hz=0;for(const h of SP.hot){const a=now-h.t;if(a>3)continue;const k=h.w*(1-a/3);hx+=h.x*k;hz+=h.z*k;w+=k;}
+    if(w>.6){fx=hx/w;fz=hz/w;spread=8;}else if(an){fx=ax/an;fz=az/an;spread=Math.max(8,Math.min(26,Math.max(maxx-minx,maxz-minz)*.55));}}
+  SP.fx+=(fx-SP.fx)*Math.min(1,dt*1.6);SP.fz+=(fz-SP.fz)*Math.min(1,dt*1.6);
+  const want=SP.focus&&now<SP.focusUntil?15:17+spread*.8;SP.dist+=(want-SP.dist)*Math.min(1,dt*1.2);SP.yaw+=dt*.045;
+  // the lowest camera angle that sees the focus over the walls and towers (checked against the real map)
+  let elT=1.4;for(const e of [1.08,1.17,1.26,1.4]){const dx=Math.sin(SP.yaw)*Math.cos(e),dz=Math.cos(SP.yaw)*Math.cos(e),dy=Math.sin(e);let hit=SP.dist;try{hit=RP.M.ray3(SP.fx,1.6,SP.fz,dx,dy,dz,SP.dist);}catch(x){}if(hit>=SP.dist-.5){elT=e;break;}}
+  SP.el=(SP.el||1)+(elT-(SP.el||1))*Math.min(1,dt*1.5);const el=SP.el,cx=SP.fx+Math.sin(SP.yaw)*SP.dist*Math.cos(el),cz=SP.fz+Math.cos(SP.yaw)*SP.dist*Math.cos(el),cy=SP.dist*Math.sin(el)+1.6;
+  _cp.set(cx,cy,cz);_cl.set(SP.fx,.8,SP.fz);if(SP.cp.lengthSq()===0){SP.cp.copy(_cp);SP.cl.copy(_cl);}SP.cp.lerp(_cp,Math.min(1,dt*2.2));SP.cl.lerp(_cl,Math.min(1,dt*2.6));
+  SP.cam.position.copy(SP.cp);SP.cam.lookAt(SP.cl);SP.cam.aspect=innerWidth/innerHeight;SP.cam.updateProjectionMatrix();
+  if(RP.arena){RP.arena.update(dt,now,H.obj||{},n=>{const e=SP.ents.get(n);return e?{x:e.x,y:e.y,z:e.z}:null;});if(RP.arena.shadows)RP.arena.shadows(SP.shadows,{x:SP.fx,z:SP.fz});}
+  // a slow projector PC: first drop the shadows, then go back to the plain tactical map
+  SP.fa+=dt;SP.fn++;if(SP.fa>3){const fps=SP.fn/SP.fa;SP.fa=SP.fn=0;if(fps<30&&SP.shadows)SP.shadows=false;else if(fps<20&&++SP.slow>=2){SP.want=false;specHide();specLayout();}}}
+
 /* ---------- loop ---------- */
 const clock=new THREE.Clock();const _cp=V(),_cl=V();
 function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDelta());const now=performance.now();
   if(RP.active){const rn=performance.now();rpUpdate(Math.min(.25,(rn-(RP.last||rn))/1000));RP.last=rn;renderer.render(RP.scene,RP.cam);return;}
-  if(H.phase==='match'&&!use3D){drawMap(now);return;}
+  if(H.phase==='match'&&!use3D){if(specOK()){specUpdate(dt);renderer.render(RP.scene,SP.cam);}else if(SP.ents.size&&!RP.active)specHide();drawMap(now);return;}
   cat.update(dt);CH.update(dt,now/1000);confUpdate(dt,now/1000);
   if(spot.visible){spot.userData.ring.rotation.z+=dt;spot.userData.ring.scale.setScalar(1+Math.sin(now/300)*.06);}
   CH.setPhase(H.phase);
