@@ -368,7 +368,7 @@ let KIT,cat=null;
 await window.__BOOT;
 KIT=await loadKit({cat:true},k=>{$('bar').firstElementChild.style.width=Math.round(k*100)+'%';window.hubMsg&&hubMsg({type:'arcade:progress',value:k});});window.hubMsg&&hubMsg({type:'arcade:ready'});
 cat=KIT.makeCat();cat.root.scale.setScalar(.66);cat.root.position.set(0,0,0);scene.add(cat.root);cat.hover=.25;
-$('loadTxt').textContent='Click to open the arena (enables sound)';show('openBtn');
+$('loadTxt').textContent='Click anywhere or press any key';show('openBtn');
 
 /* wizards on stage */
 const STAGE=new Map(); // n -> {g,w,tag,team,skin,name,target}
@@ -535,9 +535,16 @@ socket.on('end',onEnd);
 
 /* ---------- lobby ---------- */
 let started=false;
-function openArena(intro=true){started=true;ac();loadVoice();loadFx();loadMusic();loadFem();music(H.phase==='lobby'?'lobby':'match');show('start',false);show('lobbyUI');create();
+function openArena(intro=true){if(started)return;started=true;
+  // sound must never keep the room from opening (a browser can refuse audio): each step is guarded
+  for(const f of [ac,loadVoice,loadFx,loadMusic,loadFem,()=>music(H.phase==='lobby'?'lobby':'match')])try{f();}catch(e){console.warn('sound',e);}
+  show('start',false);show('lobbyUI');create();
   if(intro)setTimeout(()=>{const d=say('intro1',{act:'present'});setTimeout(()=>{if(H.phase==='lobby')say('intro2',{act:'point'});},d*1000+300);},700);}
 $('openBtn').onclick=()=>openArena(true);
+// the start screen opens with a click or tap anywhere, any key, or a gamepad button, once the game has loaded
+const openAny=e=>{if(started||$('openBtn').classList.contains('hidden'))return;if(e&&e.type==='keydown'&&(e.ctrlKey||e.metaKey||e.altKey||/^(F\d+|Tab|Shift|Control|Alt|Meta)$/.test(e.key)))return;openArena(true);};
+$('start').addEventListener('pointerup',openAny);addEventListener('keydown',openAny);
+(function padWait(){if(started)return;for(const g of navigator.getGamepads?navigator.getGamepads():[])if(g&&g.buttons.some(b=>b.pressed)){openAny();return;}requestAnimationFrame(padWait);})();
 // reopened by itself after an update: go straight back to the room (sound wakes up on the first touch)
 if(sessionStorage.getItem('nbg_open')){sessionStorage.removeItem('nbg_open');openArena(false);addEventListener('pointerdown',()=>{ac();loadVoice();},{once:true});}
 document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{const t=b.dataset.bot[0],op=b.dataset.bot[1];if(H.cfg.mode==='ffa'&&op==='+'){socket.emit('host:bot',{add:true});return;}
