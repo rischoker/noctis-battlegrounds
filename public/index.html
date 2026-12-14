@@ -186,6 +186,11 @@ body.match #arcadeBtn,body.match #wm{display:none}
 #volBtn{right:20px;bottom:22px}#volPanel{right:20px;bottom:78px}
 </style>
 <script>
+// storage that never throws: inside the Arcade's frame a browser can deny it (third-party storage blocked) - then it lives in memory for this visit
+window.__store=function(k){let s=null;try{s=window[k];s.setItem('__nbg','1');s.removeItem('__nbg');}catch(e){s=null;}if(s)return s;const m=new Map();return{getItem:x=>m.has(x)?m.get(x):null,setItem:(x,v)=>{m.set(x,String(v));},removeItem:x=>{m.delete(x);},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size;}};};
+window.LS=window.__store('localStorage');window.SS=window.__store('sessionStorage');
+</script>
+<script>
 // build check: if this page is newer than the files stored on the device, refresh them first (one quick reload)
 window.__BUILD='__BUILD__';
 window.__BOOT=(async()=>{try{
@@ -193,8 +198,8 @@ window.__BOOT=(async()=>{try{
   const reg=await navigator.serviceWorker.register('sw.js');
   if(!navigator.serviceWorker.controller)return;            // first visit: nothing stored yet
   const sb=await fetch('/__swbuild',{cache:'no-store'}).then(r=>r.ok?r.text():'').catch(()=>window.__BUILD);
-  if(sb===window.__BUILD||sessionStorage.getItem('nbg_upd')===window.__BUILD)return;
-  sessionStorage.setItem('nbg_upd',window.__BUILD);          // try once per build, never loop
+  if(sb===window.__BUILD||SS.getItem('nbg_upd')===window.__BUILD)return;
+  SS.setItem('nbg_upd',window.__BUILD);          // try once per build, never loop
   await reg.update().catch(()=>{});
   await new Promise(res=>{navigator.serviceWorker.addEventListener('controllerchange',res,{once:true});setTimeout(res,6000);});
   location.reload();await new Promise(()=>{});
@@ -266,10 +271,10 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 /* ---------- sounds ---------- */
 let AC=null;function ac(){if(!AC)try{AC=new AudioContext();}catch(e){}if(AC&&AC.state==='suspended')AC.resume();return AC;}
 /* ---------- volume: three mixers (music, effects, voices), saved on this device ---------- */
-const VOL=(()=>{try{return Object.assign({music:.8,sfx:.9,voice:1},JSON.parse(localStorage.getItem('nbg_vol')||'{}'));}catch(e){return {music:.8,sfx:.9,voice:1};}})();
+const VOL=(()=>{try{return Object.assign({music:.8,sfx:.9,voice:1},JSON.parse(LS.getItem('nbg_vol')||'{}'));}catch(e){return {music:.8,sfx:.9,voice:1};}})();
 const BUSES={};
 function bus(k){const a=ac();if(!BUSES[k]){BUSES[k]=a.createGain();BUSES[k].gain.value=VOL[k];BUSES[k].connect(a.destination);}return BUSES[k];}
-function setVol(k,v){VOL[k]=v;if(BUSES[k])BUSES[k].gain.value=v;try{localStorage.setItem('nbg_vol',JSON.stringify(VOL));}catch(e){}}
+function setVol(k,v){VOL[k]=v;if(BUSES[k])BUSES[k].gain.value=v;try{LS.setItem('nbg_vol',JSON.stringify(VOL));}catch(e){}}
 function volPanel(kinds){const p=document.getElementById('volPanel');p.innerHTML='<h4>VOLUME</h4>'+kinds.map(([k,label])=>`<label>${label}<input type="range" min="0" max="100" value="${Math.round(VOL[k]*100)}" data-k="${k}"><b>${Math.round(VOL[k]*100)}</b></label>`).join('');
   p.querySelectorAll('input').forEach(i=>i.oninput=()=>{setVol(i.dataset.k,i.value/100);i.nextElementSibling.textContent=i.value;if(i.dataset.k!=='music')volTest(i.dataset.k);});}
 function volTest(k){if(k==='sfx')SFX.kill();else if(k==='voice')fem('n3');}
@@ -421,10 +426,10 @@ function placeChips(){const on=H.phase==='lobby'&&!document.getElementById('lobb
 /* ---------- network ---------- */
 const socket=io({transports:['polling','websocket']});
 const H={code:null,hostKey:null,roster:[],phase:'lobby',rules:null,cfg:{mode:'tdm',map:'castle',modes:[],maps:[]},players:new Map(),obj:{},score:{A:0,B:0},left:240,result:null,lastJoin:new Set(),said:0};
-const loadLearn=()=>{try{return JSON.parse(localStorage.getItem('nbg_learn')||'{}');}catch(e){return {};}};
-socket.on('learn',d=>{try{localStorage.setItem('nbg_learn',JSON.stringify(Object.assign(loadLearn(),d)));}catch(e){}});
-function create(){const saved=JSON.parse(sessionStorage.getItem('nbg_host')||'{}');
-  socket.emit('host:create',Object.assign({},saved,{learn:loadLearn()}),res=>{H.learned=res.learned||0;H.code=res.code;H.hostKey=res.hostKey;H.rules=res.rules;sessionStorage.setItem('nbg_host',JSON.stringify({code:res.code,hostKey:res.hostKey}));
+const loadLearn=()=>{try{return JSON.parse(LS.getItem('nbg_learn')||'{}');}catch(e){return {};}};
+socket.on('learn',d=>{try{LS.setItem('nbg_learn',JSON.stringify(Object.assign(loadLearn(),d)));}catch(e){}});
+function create(){const saved=JSON.parse(SS.getItem('nbg_host')||'{}');
+  socket.emit('host:create',Object.assign({},saved,{learn:loadLearn()}),res=>{H.learned=res.learned||0;H.code=res.code;H.hostKey=res.hostKey;H.rules=res.rules;SS.setItem('nbg_host',JSON.stringify({code:res.code,hostKey:res.hostKey}));
     paintJoin();onRoster({players:res.players,phase:res.phase,cfg:res.cfg});
     // reopened (refresh / new version) while a match was running: go back to it instead of showing the lobby
     if(res.phase==='end'&&res.result)onEnd(res.result);
@@ -435,7 +440,7 @@ function create(){const saved=JSON.parse(sessionStorage.getItem('nbg_host')||'{}
     if(res.phase==='lobby'&&H.phase!=='lobby')toLobby();else safeReload();});}
 socket.on('build',b=>{if(window.__BUILD.indexOf('__')!==0&&b!==window.__BUILD){H.needReload=true;safeReload();}});
 // a new version is live: reload when the screen is in the lobby (never in the middle of a match)
-function safeReload(){if(H.needReload&&started&&H.phase==='lobby'){sessionStorage.setItem('nbg_open','1');location.reload();}}
+function safeReload(){if(H.needReload&&started&&H.phase==='lobby'){SS.setItem('nbg_open','1');location.reload();}}
 socket.on('connect',()=>{if(started)create();});
 const joinUrl=()=>location.origin+'/play?r='+H.code;
 function paintJoin(){const qr=qrcode(0,'M');qr.addData(joinUrl());qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:4,margin:0,scalable:true}).replace(/fill="black"/g,'fill="#0f1923"').replace(/fill="white"/g,'fill="#ece8e1"');
@@ -546,7 +551,7 @@ const openAny=e=>{if(started||$('openBtn').classList.contains('hidden'))return;i
 $('start').addEventListener('pointerup',openAny);addEventListener('keydown',openAny);
 (function padWait(){if(started)return;for(const g of navigator.getGamepads?navigator.getGamepads():[])if(g&&g.buttons.some(b=>b.pressed)){openAny();return;}requestAnimationFrame(padWait);})();
 // reopened by itself after an update: go straight back to the room (sound wakes up on the first touch)
-if(sessionStorage.getItem('nbg_open')){sessionStorage.removeItem('nbg_open');openArena(false);addEventListener('pointerdown',()=>{ac();loadVoice();},{once:true});}
+if(SS.getItem('nbg_open')){SS.removeItem('nbg_open');openArena(false);addEventListener('pointerdown',()=>{ac();loadVoice();},{once:true});}
 document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{const t=b.dataset.bot[0],op=b.dataset.bot[1];if(H.cfg.mode==='ffa'&&op==='+'){socket.emit('host:bot',{add:true});return;}
   if(op==='+')socket.emit('host:bot',{add:true,team:t});else{const bot=[...H.roster].reverse().find(p=>p.bot&&p.team===t);if(bot)socket.emit('host:bot',{n:bot.n});}});
 $('shuffle').onclick=()=>socket.emit('host:shuffle');$('balance').onclick=()=>socket.emit('host:balance');$('startBtn').onclick=()=>{ac();socket.emit('host:start');};
@@ -743,11 +748,11 @@ function playBuf(b,v){const a=ac();if(!a)return;const s=a.createBufferSource(),g
 /* ---------- live 3D broadcast: the projector shows the match itself, a director camera follows the action ----------
    It reuses the replay's scene and arena (built while the intro plays). The tactical map shrinks into a minimap.
    V (or the VIEW button) switches between the broadcast and the full tactical map; a slow PC falls back to the map by itself. */
-const SP={want:localStorage.getItem('nbg_view')!=='map',ents:new Map(),cam:new THREE.PerspectiveCamera(46,1,.5,400),cp:V(),cl:V(),fx:0,fz:0,yaw:.6,dist:24,hot:[],focus:null,focusUntil:0,beams:[],rings:[],fa:0,fn:0,slow:0,shadows:true,started:false};
+const SP={want:LS.getItem('nbg_view')!=='map',ents:new Map(),cam:new THREE.PerspectiveCamera(46,1,.5,400),cp:V(),cl:V(),fx:0,fz:0,yaw:.6,dist:24,hot:[],focus:null,focusUntil:0,beams:[],rings:[],fa:0,fn:0,slow:0,shadows:true,started:false};
 const specOK=()=>SP.want&&RP.arena&&RP.map===H.cfg.map&&!RP.active&&H.phase==='match';
 function specStart(){SP.started=true;SP.hot=[];SP.focus=null;SP.cp.set(0,0,0);SP.slow=0;SP.fa=SP.fn=0;specLayout();}
 function specLayout(){document.body.classList.toggle('spec',!!(SP.want&&H.phase==='match'));const b=$('viewBtn');if(b)b.textContent=SP.want?'VIEW · MAP':'VIEW · 3D';requestAnimationFrame(sizeMap);}
-function specToggle(){SP.want=!SP.want;if(!SP.want)specFade(false);try{localStorage.setItem('nbg_view',SP.want?'3d':'map');}catch(e){}specLayout();}
+function specToggle(){SP.want=!SP.want;if(!SP.want)specFade(false);try{LS.setItem('nbg_view',SP.want?'3d':'map');}catch(e){}specLayout();}
 addEventListener('keydown',e=>{if((e.key==='v'||e.key==='V')&&H.phase==='match'&&!e.target.closest('input'))specToggle();});
 function specSync(){const col=p=>H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color;
   for(const p of H.players.values()){let e=SP.ents.get(p.n);const lk=JSON.stringify(p.look||{});

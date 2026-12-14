@@ -181,6 +181,11 @@ body.playing #volBtn,body.playing #volPanel{display:none}
 body.playing #arcadeBtn,body.playing #wm{display:none}
 </style>
 <script>
+// storage that never throws: inside the Arcade's frame a browser can deny it (third-party storage blocked) - then it lives in memory for this visit
+window.__store=function(k){let s=null;try{s=window[k];s.setItem('__nbg','1');s.removeItem('__nbg');}catch(e){s=null;}if(s)return s;const m=new Map();return{getItem:x=>m.has(x)?m.get(x):null,setItem:(x,v)=>{m.set(x,String(v));},removeItem:x=>{m.delete(x);},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size;}};};
+window.LS=window.__store('localStorage');window.SS=window.__store('sessionStorage');
+</script>
+<script>
 // build check: if this page is newer than the files stored on the device, refresh them first (one quick reload)
 window.__BUILD='__BUILD__';
 window.__BOOT=(async()=>{try{
@@ -189,17 +194,17 @@ window.__BOOT=(async()=>{try{
   if(!navigator.serviceWorker.controller)return;            // first visit: nothing stored yet
   const sb=await fetch('/__swbuild',{cache:'no-store'}).then(r=>r.ok?r.text():'').catch(()=>window.__BUILD);
   if(sb===window.__BUILD)return;
-  if(sessionStorage.getItem('nbg_upd')!==window.__BUILD){
-    sessionStorage.setItem('nbg_upd',window.__BUILD);        // try once per build, never loop
+  if(SS.getItem('nbg_upd')!==window.__BUILD){
+    SS.setItem('nbg_upd',window.__BUILD);        // try once per build, never loop
     await reg.update().catch(()=>{});
     await new Promise(res=>{navigator.serviceWorker.addEventListener('controllerchange',res,{once:true});setTimeout(res,8000);});
     location.reload();await new Promise(()=>{});}
   // the stored worker refused to update (seen in installed apps): remove it so this visit loads fresh from the network
-  if(sessionStorage.getItem('nbg_upd2')!==window.__BUILD){sessionStorage.setItem('nbg_upd2',window.__BUILD);await reg.unregister();location.reload();await new Promise(()=>{});}
+  if(SS.getItem('nbg_upd2')!==window.__BUILD){SS.setItem('nbg_upd2',window.__BUILD);await reg.unregister();location.reload();await new Promise(()=>{});}
 }catch(e){}})();
 // never stuck on the loading screen: if the game hasn't started after 20 s (or a file failed), offer a clean reinstall
 window.__repair=async()=>{try{for(const k of await caches.keys())await caches.delete(k);for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();
-  localStorage.removeItem('nbg_installed');sessionStorage.removeItem('nbg_upd');sessionStorage.removeItem('nbg_upd2');}catch(e){}location.reload();};
+  LS.removeItem('nbg_installed');SS.removeItem('nbg_upd');SS.removeItem('nbg_upd2');}catch(e){}location.reload();};
 function __stuck(){if(window.__GO)return;const t=document.getElementById('loadTxt');if(!t||document.getElementById('fixBtn'))return;
   t.innerHTML='The game is taking too long to start.<br><button id="fixBtn" class="btn" style="margin-top:12px;font-size:22px" onclick="__repair()">REPAIR &amp; RELOAD</button>';}
 setTimeout(__stuck,20000);
@@ -326,10 +331,10 @@ async function ensureInstalled(){
   const c=await caches.open('nbg-files2');const key=f=>f[0]+'?h='+f[1];
   const have=await Promise.all(man.files.map(f=>c.match(key(f)).then(r=>!!r).catch(()=>false)));
   const need=man.files.filter((f,i)=>!have[i]);
-  const done=()=>{try{localStorage.setItem('nbg_installed',man.build);}catch(e){}};
+  const done=()=>{try{LS.setItem('nbg_installed',man.build);}catch(e){}};
   if(!need.length){done();return;}
   // first install: never installed here (a few files may already be cached from the page itself: fonts, icon)
-  const first=!localStorage.getItem('nbg_installed')||need.length>man.files.length/2,live=!!sessionStorage.getItem('nbg_live');
+  const first=!LS.getItem('nbg_installed')||need.length>man.files.length/2,live=!!SS.getItem('nbg_live');
   const total=need.reduce((a,f)=>a+f[2],0),MB=b=>(b/1048576).toFixed(1)+' MB';
   $('loading').classList.add('hidden');$('setup').classList.remove('hidden');window.hubMsg&&hubMsg({type:'arcade:ready'});
   $('instMeta').innerHTML=first?'Install the game on this device to play.<br><b>'+MB(total)+'</b> · '+need.length+' files · only once':'A new version is ready.<br><b>'+MB(total)+'</b> to update';
@@ -337,11 +342,11 @@ async function ensureInstalled(){
   // iPhone / iPad in the browser: show how to put the game on the home screen first (it installs itself there)
   const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const standalone=isApp();
-  let skip=false;try{skip=!!localStorage.getItem('nbg_iosSkip');}catch(e){}
+  let skip=false;try{skip=!!LS.getItem('nbg_iosSkip');}catch(e){}
   if(iOS&&!standalone&&first&&!skip&&!live){
     show('iosGuide');show('iosSkip');show('instGo',false);$('instMeta').innerHTML='Put the game on your home screen to play full screen.<br><b>'+MB(total)+'</b> · only once';
     if(/iPhone|iPod/.test(navigator.userAgent)&&!/CriOS|FxiOS/.test(navigator.userAgent))show('iosArrow');
-    await new Promise(ok=>{$('iosSkip').onclick=()=>{try{localStorage.setItem('nbg_iosSkip','1');}catch(e){}ok();};});
+    await new Promise(ok=>{$('iosSkip').onclick=()=>{try{LS.setItem('nbg_iosSkip','1');}catch(e){}ok();};});
     show('iosGuide',false);show('iosSkip',false);show('iosArrow',false);show('instGo');$('instMeta').innerHTML='Install the game in Safari to play.<br><b>'+MB(total)+'</b> · '+need.length+' files';}
   await new Promise(res=>{
     const run=async()=>{
@@ -379,8 +384,8 @@ const renderer=new THREE.WebGLRenderer({canvas,antialias:FINE||devicePixelRatio<
 let quality=Math.min(devicePixelRatio,1.5);
 renderer.setPixelRatio(quality);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 // real sun shadows: on by default unless the phone looks modest; the frame-rate guard turns them off first if it struggles
-let SHADOWS=(()=>{const v=localStorage.getItem('nbg_shadows');if(v!=null)return v==='1';return !((navigator.deviceMemory||4)<=3||(navigator.hardwareConcurrency||8)<=4);})();
-function setShadows(on,save){SHADOWS=!!on;if(save)try{localStorage.setItem('nbg_shadows',on?'1':'0');}catch(e){}}renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+let SHADOWS=(()=>{const v=LS.getItem('nbg_shadows');if(v!=null)return v==='1';return !((navigator.deviceMemory||4)<=3||(navigator.hardwareConcurrency||8)<=4);})();
+function setShadows(on,save){SHADOWS=!!on;if(save)try{LS.setItem('nbg_shadows',on?'1':'0');}catch(e){}}renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
 const camera=new THREE.PerspectiveCamera(62,1,.1,400);
 function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.fov=window.__baseFov=innerWidth<innerHeight?80:70;camera.updateProjectionMatrix();if(window.fxMat_)window.fxMat_.uniforms.scale.value=innerHeight*renderer.getPixelRatio()/(2*Math.tan(camera.fov*Math.PI/360));}
 addEventListener('resize',resize);resize();
@@ -388,10 +393,10 @@ addEventListener('resize',resize);resize();
 /* ---------- sound (synth, no files) ---------- */
 let AC=null;function ac(){if(!AC)try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}if(AC&&AC.state==='suspended')AC.resume();return AC;}
 /* ---------- volume: three mixers (music, effects, voices), saved on this device ---------- */
-const VOL=(()=>{try{return Object.assign({music:.8,sfx:.9,voice:1},JSON.parse(localStorage.getItem('nbg_vol')||'{}'));}catch(e){return {music:.8,sfx:.9,voice:1};}})();
+const VOL=(()=>{try{return Object.assign({music:.8,sfx:.9,voice:1},JSON.parse(LS.getItem('nbg_vol')||'{}'));}catch(e){return {music:.8,sfx:.9,voice:1};}})();
 const BUSES={};
 function bus(k){const a=ac();if(!BUSES[k]){BUSES[k]=a.createGain();BUSES[k].gain.value=VOL[k];BUSES[k].connect(a.destination);}return BUSES[k];}
-function setVol(k,v){VOL[k]=v;if(BUSES[k])BUSES[k].gain.value=v;try{localStorage.setItem('nbg_vol',JSON.stringify(VOL));}catch(e){}}
+function setVol(k,v){VOL[k]=v;if(BUSES[k])BUSES[k].gain.value=v;try{LS.setItem('nbg_vol',JSON.stringify(VOL));}catch(e){}}
 function volPanel(kinds){const p=document.getElementById('volPanel');p.innerHTML='<h4>VOLUME</h4>'+kinds.map(([k,label])=>`<label>${label}<input type="range" min="0" max="100" value="${Math.round(VOL[k]*100)}" data-k="${k}"><b>${Math.round(VOL[k]*100)}</b></label>`).join('')
     +(window.__sens?`<h4 id="sensRow">CAMERA</h4><label>Speed<input type="range" min="30" max="250" step="5" value="${Math.round(window.__sens.get()*100)}" data-s="1"><b>${Math.round(window.__sens.get()*100)}%</b></label><h4>GRAPHICS</h4><label class="chk">Shadows<input type="checkbox" data-sh="1" ${SHADOWS?'checked':''}></label>`:'');
   p.querySelectorAll('input[data-k]').forEach(i=>i.oninput=()=>{setVol(i.dataset.k,i.value/100);i.nextElementSibling.textContent=i.value;if(i.dataset.k!=='music')volTest(i.dataset.k);});
@@ -466,7 +471,7 @@ function setLobbyWizard(skin,team){if(lobbyWiz)lobbyScene.remove(lobbyWiz.root);
   const col=TEAM[team].color;rim.color.set(col);pedRing.material.color.set(col);document.documentElement.style.setProperty('--team',col);}
 
 /* ---------- players ---------- */
-const S={n:0,pid:null,code:null,phase:'join',team:'A',skin:0,name:'',rules:null,roster:[],me:null,mode:'tdm',obj:null,look:(()=>{try{const l=JSON.parse(localStorage.getItem('nbg_look')||'null');if(l&&l.v===2)return l;}catch(e){}return {c:0,h:0,hc:0};})(),
+const S={n:0,pid:null,code:null,phase:'join',team:'A',skin:0,name:'',rules:null,roster:[],me:null,mode:'tdm',obj:null,look:(()=>{try{const l=JSON.parse(LS.getItem('nbg_look')||'null');if(l&&l.v===2)return l;}catch(e){}return {c:0,h:0,hc:0};})(),
   pos:{x:0,z:0,y:0,vy:0,onGround:true},y:0,vy:0,yaw:0,pitch:.18,hp:100,alive:false,lastSend:0,cdBolt:0,cdBlink:0,killer:null,deadUntil:0,moving:false};
 const lookKey=l=>l?[l.c,l.h,l.hc,l.st|0].join():'';
 const ENT=new Map(); // n -> entity
@@ -643,7 +648,7 @@ socket.on('u',([c,left])=>{const was=S.ult>=100;S.ult=c;S.ultLeft=left;ultUI();i
 socket.on('ult',ultStart);socket.on('ulth',ultImpact);
 socket.on('frz',sec=>{S.frozenUntil=performance.now()/1000+sec;setZoom(false);});
 const qs=new URLSearchParams(location.search);
-let saved='';try{saved=localStorage.getItem('nbg_name')||'';}catch(e){}$('name').value=saved||'Leo';$('code').value='PRAC';
+let saved='';try{saved=LS.getItem('nbg_name')||'';}catch(e){}$('name').value=saved||'Leo';$('code').value='PRAC';
 show('join');S.phase='join';
 // the installed app opens without a room code (and the old one from last class is no longer valid): offer the open rooms
 async function findRooms(force){if(qs.get('r')&&!force)return;let L=[];try{L=await (await fetch('/rooms',{cache:'no-store'})).json();}catch(e){return;}
@@ -661,7 +666,7 @@ function doJoin(auto=false){const code=$('code').value.trim().toUpperCase(),name
       if(auto&&S.code&&rejoinTries++<30){$('err').textContent='Reconnecting to the arena…';if(S.phase!=='join'){enterJoinScreen();}setTimeout(()=>doJoin(true),2500);return;}
       $('err').textContent=res?res.error:'No connection';if(res&&/not found/i.test(res.error))findRooms(true);return;}
     rejoinTries=0;$('err').textContent='';
-    try{localStorage.setItem('nbg_name',name);}catch(e){}
+    try{LS.setItem('nbg_name',name);}catch(e){}
     Object.assign(S,{n:res.n,pid:res.pid,code,name:res.you.name,team:res.you.team,skin:res.you.skin,rules:res.rules});if(res.you.look)S.look=res.you.look;
     setLobbyWizard(S.skin,S.team);applyCfg(res.cfg);syncRoster(res.players);show('join',false);if(!S.botsSeeded){S.botsSeeded=1;['A','A','B','B','B'].forEach(t=>socket.emit('host:bot',{add:true,team:t}));}
     if(res.phase==='match'&&res.state){S.live=true;enterMatch();onSpawn(res.state);}else if(res.phase==='match'){S.live=true;enterMatch();}else if(res.phase==='countdown')enterMatch();else if(res.phase==='end'&&res.result)showEnd(res.result);else enterLobby();});}
@@ -672,11 +677,11 @@ function enterJoinScreen(){S.phase='join';S.live=false;S.alive=false;document.bo
 let NEED_RELOAD=false;
 function safeReload(){if(NEED_RELOAD&&(S.phase==='join'||S.phase==='lobby'))location.reload();}
 // the host removed me: forget the room (no auto-rejoin) and go back to the join screen
-socket.on('kicked',()=>{AUTO=null;try{sessionStorage.removeItem('nbg_live');if(S.code)localStorage.removeItem('nbg_pid_'+S.code);}catch(e){}S.code=null;rejoinTries=999;
+socket.on('kicked',()=>{AUTO=null;try{SS.removeItem('nbg_live');if(S.code)LS.removeItem('nbg_pid_'+S.code);}catch(e){}S.code=null;rejoinTries=999;
   try{document.exitPointerLock&&document.exitPointerLock();}catch(e){}enterJoinScreen();$('err').textContent='The host removed you from the lobby.';setTimeout(()=>socket.connect(),900);});
 socket.on('build',b=>{if(window.__BUILD.indexOf('__')!==0&&b!==window.__BUILD){NEED_RELOAD=true;safeReload();}});
 socket.on('roster',d=>{applyCfg(d.cfg);syncRoster(d.players);});
-socket.on('removed',()=>{localStorage.removeItem('nbg_pid_'+S.code);location.reload();});
+socket.on('removed',()=>{LS.removeItem('nbg_pid_'+S.code);location.reload();});
 socket.on('phase',async d=>{if(d.rules)S.rules=d.rules;if(d.cfg){applyCfg(d.cfg);await mapJob;}
   if(d.phase==='lobby')enterLobby();
   if(d.phase==='countdown'){S.live=false;enterMatch();countdown(d.in||4);}
@@ -733,8 +738,8 @@ let CDT=0;function countdown(n){const id=++CDT,end=performance.now()/1000+n;let 
 function enterLobby(){setTimeout(safeReload,300);S.phase='lobby';S.live=false;S.alive=false;document.body.classList.remove('playing');show('lobby');show('hud',false);show('ctrl',false);show('dead',false);show('end',false);updateLobbyUI();installHint();
   for(const b of BEAMS){scene.remove(b.outer,b.inner,b.orb);}BEAMS.length=0;}
 /* ---------- profile on this phone: experience and medal ---------- */
-const PROF=(()=>{try{return Object.assign({xp:0,m:0,w:0,k:0},JSON.parse(localStorage.getItem('nbg_profile')||'{}'));}catch(e){return {xp:0,m:0,w:0,k:0};}})();
-const saveProf=()=>{try{localStorage.setItem('nbg_profile',JSON.stringify(PROF));}catch(e){}};
+const PROF=(()=>{try{return Object.assign({xp:0,m:0,w:0,k:0},JSON.parse(LS.getItem('nbg_profile')||'{}'));}catch(e){return {xp:0,m:0,w:0,k:0};}})();
+const saveProf=()=>{try{LS.setItem('nbg_profile',JSON.stringify(PROF));}catch(e){}};
 // v2 (Dec 2026): medals cost much more XP. Whatever a student had already earned is kept as a floor, nobody goes down.
 if((PROF.v|0)<2){const OLD=[0,250,750,1500,2750,4500,7000,10000];let t=0;OLD.forEach((x,i)=>{if(PROF.xp>=x)t=i;});PROF.floor=Math.max(PROF.floor|0,t);PROF.v=2;saveProf();}
 function myMedal(){return Math.max(PROF.floor|0,medalOf(PROF.xp));}
@@ -746,7 +751,7 @@ function medalUI(){const t=myMedal(),M=MEDALS[t],N=MEDALS[t+1],k=xpK(t);
   const c=(prompt('Code')||'').toLowerCase().replace(/\s+/g,'');let x=5381;for(const ch of c)x=((x*33)^ch.charCodeAt(0))>>>0;
   if(x.toString(36)!=='d5fhlt')return;PROF.xp=Math.max(PROF.xp,MEDALS[MEDALS.length-1].xp);saveProf();medalUI();socket.emit('medal',myMedal());try{navigator.vibrate&&navigator.vibrate([60,40,120]);}catch(e){}});}
 // experience for one match (only once per match, even after a reload)
-function award(r){if(!r||!r.id||!r.stats)return null;try{if(localStorage.getItem('nbg_lastAward')===r.id)return null;localStorage.setItem('nbg_lastAward',r.id);}catch(e){return null;}
+function award(r){if(!r||!r.id||!r.stats)return null;try{if(LS.getItem('nbg_lastAward')===r.id)return null;LS.setItem('nbg_lastAward',r.id);}catch(e){return null;}
   const me=r.stats.find(x=>x.n===S.n);if(!me)return null;const won=r.mode==='ffa'?r.winner===S.n:r.win===S.team,draw=r.win==='draw';
   const parts=[['match',10],['kills',me.k*6],['headshots',(me.hs||0)*2],['captures',(me.caps||0)*20],['hill',Math.floor((me.hill||0)/4)],[won?'victory':'draw',won?30:draw?10:0],['MVP',r.mvp===S.n?25:0]].filter(p=>p[1]>0);
   const gain=parts.reduce((a,p)=>a+p[1],0),before=myMedal();PROF.xp+=gain;PROF.m++;if(won)PROF.w++;PROF.k+=me.k;saveProf();const after=myMedal();
@@ -764,7 +769,7 @@ $('volBtn').onclick=()=>{ac();const p=$('volPanel');if(p.classList.toggle('hidde
 const VLTXT={hello:'Hello, everyone!',letsgo:"Let's do this!",gotone:'Got one!',niceshot:'Nice shot!',onfire:"I'm on fire!",whosnext:"Who's next?",needhelp:'I need help!',hurt:"I'm hurt!",thanks:'Thanks!',thankyou:'Thank you so much!',back:"I'm back!",again:'Here I go again!',watchout:'Watch out!',behind:'Behind you!',gotit:"I've got it!",point:'Point for us!',onpoint:'On the point!',wedidit:'We did it!',gg:'Good game!',nexttime:'Next time!'};
 /* ---------- automatic voice lines (heard near the speaker, with a speech bubble) ---------- */
 const VOICES=['Liam','Charlie','Jessica','Laura'];const VLB=new Map();
-if(S.look.o==null){S.look.o=Math.floor(Math.random()*4);try{localStorage.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}}
+if(S.look.o==null){S.look.o=Math.floor(Math.random()*4);try{LS.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}}
 function vlBuf(o,k){const key=o+'/'+k;if(!VLB.has(key)){const a=ac();VLB.set(key,a?fetch('sfx/vl/v'+o+'/'+k+'.mp3').then(r=>r.arrayBuffer()).then(b=>a.decodeAudioData(b)).catch(()=>null):Promise.resolve(null));}return VLB.get(key);}
 async function playVL(o,k,v,at){const a=ac();const b=await vlBuf(o,k);if(!a||!b)return;const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=v;s.connect(g);let out=g;
   if(at&&a.createStereoPanner&&S.pos){let ang=Math.atan2(at[0]-S.pos.x,at[1]-S.pos.z)-S.yaw;ang=Math.atan2(Math.sin(ang),Math.cos(ang));const p=a.createStereoPanner();p.pan.value=clamp(-Math.sin(ang),-1,1)*.7;g.connect(p);out=p;}
@@ -793,7 +798,7 @@ function updateLobbyUI(){$('nA').textContent=S.roster.filter(p=>p.bot&&p.team===
   const L=S.look;$('pkO').textContent=VOICES[L.o|0];$('pkC').textContent=CHARS[L.c].name;$('pkH').textContent=HAIR_STYLES[L.h];[...$('hairCols').children].forEach((el,i)=>el.classList.toggle('on',i===L.hc));[...$('skinCols').children].forEach((el,i)=>el.classList.toggle('on',i===(L.st|0)));}
 // character, hair style and hair colour (kept on the phone for next time)
 $('hairCols').innerHTML=HAIR_COLORS.map(([n,c])=>`<i title="${n}" style="background:#${c.toString(16).padStart(6,'0')}"></i>`).join('');
-function setLook(ch){Object.assign(S.look,ch,{v:2});try{localStorage.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}socket.emit('look',S.look);setLobbyWizard(S.skin,S.team);updateLobbyUI();}
+function setLook(ch){Object.assign(S.look,ch,{v:2});try{LS.setItem('nbg_look',JSON.stringify(S.look));}catch(e){}socket.emit('look',S.look);setLobbyWizard(S.skin,S.team);updateLobbyUI();}
 document.querySelectorAll('[data-lk]').forEach(b=>b.onclick=()=>{const k=b.dataset.lk[0],d=b.dataset.lk[1]==='+'?1:-1;const n=k==='c'?CHARS.length:k==='o'?4:HAIR_STYLES.length;setLook({[k]:((S.look[k]|0)+d+n)%n});if(k==='o')playVL(S.look.o,'hello',.9);});
 [...$('hairCols').children].forEach((el,i)=>el.onclick=()=>setLook({hc:i}));
 // skin swatches: the painted skin tinted by each tone
@@ -821,8 +826,8 @@ function showEnd(r){S.phase='end';S.alive=false;document.body.classList.remove('
 const IN={mx:0,mz:0,fire:false,stickId:null,lookId:null,fireId:null,sx:0,sy:0,lx:0,ly:0,keys:{}};
 const ctrl=$('ctrl'),stick=$('stick'),knob=$('knob');const LOOK_TOUCH=.0055,LOOK_MOUSE=.0028,PITCH_MIN=-1.0,PITCH_MAX=.42;
 // camera speed chosen by the player (settings ⚙), saved on the phone
-let SENS=1;try{SENS=Math.max(.3,Math.min(2.5,Number(localStorage.getItem('nbg_sens'))||1));}catch(e){}
-window.__sens={get:()=>SENS,set:v=>{SENS=Math.max(.3,Math.min(2.5,v));try{localStorage.setItem('nbg_sens',SENS);}catch(e){}}};
+let SENS=1;try{SENS=Math.max(.3,Math.min(2.5,Number(LS.getItem('nbg_sens'))||1));}catch(e){}
+window.__sens={get:()=>SENS,set:v=>{SENS=Math.max(.3,Math.min(2.5,v));try{LS.setItem('nbg_sens',SENS);}catch(e){}}};
 const lookK=()=>SENS*(S.zoom?.5:1);
 // look input only moves a target; the camera eases toward it every frame (no jumps, less dizziness)
 function look(dx,dy,mouse=false){const k=(mouse?LOOK_MOUSE:LOOK_TOUCH)*(mouse?1:AST.fric);dx=clamp(dx,-90,90);dy=clamp(dy,-90,90);if(!mouse&&(dx||dy))AST.lookT=performance.now()/1000;
@@ -945,7 +950,7 @@ function camRayT(x0,z0,x1,z1,h){const hy=S.y+1.6,dx=x1-x0,dy=h-hy,dz=z1-z0,L=Mat
 const clock=new THREE.Clock();let fpsAcc=0,fpsN=0,lowT=0;const camPos=V(),camLook=V();let lobbyRot=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDelta());const now=performance.now()/1000;padPoll(dt);const TS=now<(S.slowUntil||0)?.3:1;ultTick(dt*TS,now);
   // adaptive resolution for weaker phones
-  fpsAcc+=dt;fpsN++;if(fpsAcc>2){const fps=fpsN/fpsAcc;if(fps<34&&SHADOWS&&localStorage.getItem('nbg_shadows')==null){SHADOWS=false;}else if(fps<38&&quality>.85){quality=Math.max(.85,quality-.15);renderer.setPixelRatio(quality);resize();}fpsAcc=0;fpsN=0;}
+  fpsAcc+=dt;fpsN++;if(fpsAcc>2){const fps=fpsN/fpsAcc;if(fps<34&&SHADOWS&&LS.getItem('nbg_shadows')==null){SHADOWS=false;}else if(fps<38&&quality>.85){quality=Math.max(.85,quality-.15);renderer.setPixelRatio(quality);resize();}fpsAcc=0;fpsN=0;}
   if(S.phase==='lobby'||S.phase==='join'||S.phase==='end'){lobbyRot+=dt*.5;if(lobbyWiz){lobbyWiz.root.rotation.y=Math.sin(lobbyRot)*.6;lobbyWiz.update(dt);}
     const land=innerWidth>innerHeight;lobbyCam.aspect=innerWidth/innerHeight;lobbyCam.position.set(land?1.7:0,1.35,land?5.4:6.2);lobbyCam.lookAt(land?1.7:0,1.0,0);lobbyCam.updateProjectionMatrix();renderer.render(lobbyScene,lobbyCam);return;}
   // aim assist + crosshair gap (only opens a little in the air)
