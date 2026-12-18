@@ -189,6 +189,8 @@ body.match #arcadeBtn,body.match #wm{display:none}
 // storage that never throws: inside the Arcade's frame a browser can deny it (third-party storage blocked) - then it lives in memory for this visit
 window.__store=function(k){let s=null;try{s=window[k];s.setItem('__nbg','1');s.removeItem('__nbg');}catch(e){s=null;}if(s)return s;const m=new Map();return{getItem:x=>m.has(x)?m.get(x):null,setItem:(x,v)=>{m.set(x,String(v));},removeItem:x=>{m.delete(x);},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size;}};};
 window.LS=window.__store('localStorage');window.SS=window.__store('sessionStorage');
+// gamepads that never throw: inside a frame the browser can forbid them (permissions policy) - then there are simply none
+window.padList=function(){try{return navigator.getGamepads?Array.from(navigator.getGamepads()):[];}catch(e){return [];}};
 </script>
 <script>
 // build check: if this page is newer than the files stored on the device, refresh them first (one quick reload)
@@ -549,7 +551,7 @@ $('openBtn').onclick=()=>openArena(true);
 // the start screen opens with a click or tap anywhere, any key, or a gamepad button, once the game has loaded
 const openAny=e=>{if(started||$('openBtn').classList.contains('hidden'))return;if(e&&e.type==='keydown'&&(e.ctrlKey||e.metaKey||e.altKey||/^(F\d+|Tab|Shift|Control|Alt|Meta)$/.test(e.key)))return;openArena(true);};
 $('start').addEventListener('pointerup',openAny);addEventListener('keydown',openAny);
-(function padWait(){if(started)return;for(const g of navigator.getGamepads?navigator.getGamepads():[])if(g&&g.buttons.some(b=>b.pressed)){openAny();return;}requestAnimationFrame(padWait);})();
+(function padWait(){if(started)return;requestAnimationFrame(padWait);try{for(const g of padList())if(g&&g.buttons&&g.buttons.some(b=>b.pressed)){openAny();return;}}catch(e){}})();
 // reopened by itself after an update: go straight back to the room (sound wakes up on the first touch)
 if(SS.getItem('nbg_open')){SS.removeItem('nbg_open');openArena(false);addEventListener('pointerdown',()=>{ac();loadVoice();},{once:true});}
 document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{const t=b.dataset.bot[0],op=b.dataset.bot[1];if(H.cfg.mode==='ffa'&&op==='+'){socket.emit('host:bot',{add:true});return;}

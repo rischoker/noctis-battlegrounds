@@ -184,6 +184,8 @@ body.playing #arcadeBtn,body.playing #wm{display:none}
 // storage that never throws: inside the Arcade's frame a browser can deny it (third-party storage blocked) - then it lives in memory for this visit
 window.__store=function(k){let s=null;try{s=window[k];s.setItem('__nbg','1');s.removeItem('__nbg');}catch(e){s=null;}if(s)return s;const m=new Map();return{getItem:x=>m.has(x)?m.get(x):null,setItem:(x,v)=>{m.set(x,String(v));},removeItem:x=>{m.delete(x);},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size;}};};
 window.LS=window.__store('localStorage');window.SS=window.__store('sessionStorage');
+// gamepads that never throw: inside a frame the browser can forbid them (permissions policy) - then there are simply none
+window.padList=function(){try{return navigator.getGamepads?Array.from(navigator.getGamepads()):[];}catch(e){return [];}};
 </script>
 <script>
 // build check: if this page is newer than the files stored on the device, refresh them first (one quick reload)
@@ -853,7 +855,7 @@ function padNote(txt){let el=$('padNote');if(!el){el=document.createElement('div
   el.textContent=txt;el.style.opacity=1;clearTimeout(PAD.note);PAD.note=setTimeout(()=>el.style.opacity=0,2600);}
 addEventListener('gamepadconnected',e=>{PAD.rest=null;padNote('🎮 CONTROLLER CONNECTED');});
 addEventListener('gamepaddisconnected',()=>{PAD.on=false;PAD.mx=PAD.mz=0;PAD.fire=false;padNote('🎮 CONTROLLER DISCONNECTED');});
-function padPoll(dt){const list=navigator.getGamepads?navigator.getGamepads():[];let g=null;for(const p of list)if(p&&p.connected&&(p.axes.length||p.buttons.length)){g=p;break;}
+function padPoll(dt){const list=padList();let g=null;for(const p of list)if(p&&p.connected&&(p.axes.length||p.buttons.length)){g=p;break;}
   if(!g){PAD.on=false;PAD.mx=PAD.mz=0;PAD.fire=false;return;}
   if(!PAD.on){PAD.on=true;PAD.id=g.id;}
   const B=i=>{const b=g.buttons[i];return !!b&&(b.pressed||b.value>.5);},edge=i=>B(i)&&!PAD.prev[i];
@@ -948,7 +950,7 @@ function doJump(){if(!S.alive||S.phase!=='match'||!S.live||!S.pos.onGround||perf
 function camRayT(x0,z0,x1,z1,h){const hy=S.y+1.6,dx=x1-x0,dy=h-hy,dz=z1-z0,L=Math.hypot(dx,dy,dz)||1;return Math.max(0,(A.ray3(x0,hy,z0,dx/L,dy/L,dz/L,L)-.35)/L);}
 /* ---------- main loop ---------- */
 const clock=new THREE.Clock();let fpsAcc=0,fpsN=0,lowT=0;const camPos=V(),camLook=V();let lobbyRot=0;
-function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDelta());const now=performance.now()/1000;padPoll(dt);const TS=now<(S.slowUntil||0)?.3:1;ultTick(dt*TS,now);
+function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDelta());const now=performance.now()/1000;try{padPoll(dt);}catch(e){}const TS=now<(S.slowUntil||0)?.3:1;ultTick(dt*TS,now);
   // adaptive resolution for weaker phones
   fpsAcc+=dt;fpsN++;if(fpsAcc>2){const fps=fpsN/fpsAcc;if(fps<34&&SHADOWS&&LS.getItem('nbg_shadows')==null){SHADOWS=false;}else if(fps<38&&quality>.85){quality=Math.max(.85,quality-.15);renderer.setPixelRatio(quality);resize();}fpsAcc=0;fpsN=0;}
   if(S.phase==='lobby'||S.phase==='join'||S.phase==='end'){lobbyRot+=dt*.5;if(lobbyWiz){lobbyWiz.root.rotation.y=Math.sin(lobbyRot)*.6;lobbyWiz.update(dt);}
