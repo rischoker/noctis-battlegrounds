@@ -95,6 +95,7 @@ body.end #table{font-size:18px;min-width:0;width:calc(42vw / var(--k,1))}body.en
 /* broadcast view: the 3D match shows through, side panels become glass, the map becomes a minimap */
 body.spec #matchUI{background:none}body.spec .side{background:#0b131bb8;align-self:start}body.spec #topbar div{background:#0b131be0}
 body.spec #map{position:absolute;left:auto;top:auto;right:10px;bottom:10px;width:30%;height:36%;background:#0b131bd0;border:1px solid #ffffff26}
+#says{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}#says div{position:absolute;left:0;top:0;font:700 calc(38px*var(--k,1)) 'Barlow Condensed',sans-serif;color:#0f1923;background:#ece8e1;border-radius:1em;padding:.12em .7em .18em;border:3px solid var(--c);white-space:nowrap;will-change:transform}#says div::after{content:'';position:absolute;left:50%;bottom:-.42em;margin-left:-.3em;border:.3em solid transparent;border-top-color:#ece8e1;border-bottom:0}
 body.spec #killcam{top:16%}body.spec #mapWrap::after{content:'LIVE';position:absolute;left:4px;top:6px;font-family:var(--head);font-size:26px;letter-spacing:.12em;color:#fff;background:#ff4655;padding:2px 12px}
 #map{position:static;width:100%;height:100%}
 #feedH{position:absolute;top:8px;right:10px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;font-size:20px}
@@ -154,7 +155,7 @@ body.match #say{bottom:12px}
 /* map preview: shows on hover (mouse) or for a few seconds after a tap (touch screen) */
 #mapPrev{position:absolute;top:calc(100% + 16px);left:50%;transform:translateX(-50%) translateY(-6px);width:min(400px,calc(34vw / var(--k,1)));background:var(--panel);border:1px solid var(--line);border-bottom:3px solid #b79cff;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:6;text-align:left}
 #mapPrev.on{opacity:1;transform:translateX(-50%)}
-#mapPrev img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#0f1923}
+#mapPrev canvas{position:static!important;display:block;width:100%!important;height:auto!important;aspect-ratio:16/9;object-fit:cover;background:none}
 #mapPrev b{display:block;font-family:var(--head);font-size:24px;letter-spacing:.06em;padding:6px 12px 0}
 #mapPrev span{display:block;font-size:17px;color:var(--dim);padding:0 12px 8px}
 .team li .mv{font-family:var(--head);font-size:18px;background:#ffffff14;border:0;color:var(--ink);padding:2px 9px;margin-left:8px;cursor:pointer}
@@ -184,6 +185,8 @@ body.match #arcadeBtn,body.match #wm{display:none}
 #volPanel label{display:grid;grid-template-columns:70px 1fr 34px;align-items:center;gap:8px;font-size:15px;color:#9aa6b2;padding:4px 0}
 #volPanel input{width:100%;accent-color:#ff4655}#volPanel b{color:#ece8e1;text-align:right}
 #volBtn{right:20px;bottom:22px}#volPanel{right:20px;bottom:78px}
+/* titles stay readable over the bright library */
+.brand,.brand small,#modeInfo,#cfg .lbl{text-shadow:0 1px 3px #000,0 0 10px #000c}
 </style>
 <script>
 // storage that never throws: inside the Arcade's frame a browser can deny it (third-party storage blocked) - then it lives in memory for this visit
@@ -226,7 +229,7 @@ window.__BOOT=(async()=>{try{
 <div id="appOv" class="hidden"><div class="card"><div class="q" id="appQr"></div><div><h2>GET THE APP</h2><p>Scan to install <b>Noctis BG</b> on your phone.</p><p><b>Android:</b> one tap on <b>INSTALL</b>.<br><b>iPhone:</b> Share → Add to Home Screen.</p><small id="appUrl"></small><br><small>Tap anywhere to close</small></div></div></div>
 <div id="lobbyUI" class="hidden">
   <div id="title"><b>NOCTIS</b><span>BATTLEGROUNDS</span></div>
-  <div id="cfg"><div class="lbl">Mode</div><div class="chips" id="modes"></div><div class="lbl">Map</div><div class="chips" id="maps"></div><div id="modeInfo"></div><div id="mapPrev"><img alt=""><b></b><span></span></div></div>
+  <div id="cfg"><div class="lbl">Mode</div><div class="chips" id="modes"></div><div class="lbl">Map</div><div class="chips" id="maps"></div><div id="modeInfo"></div><div id="mapPrev"><canvas width="480" height="270"></canvas><b></b><span></span></div></div>
   <button id="appBtn" title="QR to install the game on a phone">📲 GET THE APP</button>
   <div id="join"><div id="qr"></div><div><div class="lbl">Scan or enter</div><div id="roomCode">····</div><div id="joinUrl"></div></div></div>
   <div class="teams">
@@ -264,6 +267,8 @@ window.__BOOT=(async()=>{try{
 import * as THREE from 'three';
 import {loadKit,V,C,clamp,MEDALS,medalSVG,drawMedal} from './lib/kit.js';
 import {buildChamber} from './lib/chamber.js';
+import {useLook,lightsTick,spellLight,setLite,isLite,freeWizard} from './lib/look.js';
+import {createFx} from './lib/fx.js';
 const ARENA=window.ARENA;let A=ARENA.get('castle');const $=id=>document.getElementById(id);const show=(id,on=true)=>$(id).classList.toggle('hidden',!on);
 const TEAM={A:{name:'ORDER OF ILLUMINATION',short:'ILLUMINATION',color:'#2ee6d6'},B:{name:'COVEN OF THE ECLIPSE',short:'ECLIPSE',color:'#ff4655'}};
 const MODE_NAMES={tdm:'TEAM DEATHMATCH',ctf:'CAPTURE THE GRIMOIRE',koth:'KING OF THE HILL',elim:'ELIMINATION',ffa:'FREE FOR ALL'};
@@ -275,7 +280,9 @@ let AC=null;function ac(){if(!AC)try{AC=new AudioContext();}catch(e){}if(AC&&AC.
 /* ---------- volume: three mixers (music, effects, voices), saved on this device ---------- */
 const VOL=(()=>{try{return Object.assign({music:.8,sfx:.9,voice:1},JSON.parse(LS.getItem('nbg_vol')||'{}'));}catch(e){return {music:.8,sfx:.9,voice:1};}})();
 const BUSES={};
-function bus(k){const a=ac();if(!BUSES[k]){BUSES[k]=a.createGain();BUSES[k].gain.value=VOL[k];BUSES[k].connect(a.destination);}return BUSES[k];}
+// everything goes through one limiter: a crowded fight never crackles
+let MASTER=null;function master(a){if(!MASTER){MASTER=a.createDynamicsCompressor();MASTER.threshold.value=-10;MASTER.knee.value=8;MASTER.ratio.value=8;MASTER.attack.value=.003;MASTER.release.value=.18;MASTER.connect(a.destination);}return MASTER;}
+function bus(k){const a=ac();if(!BUSES[k]){BUSES[k]=a.createGain();BUSES[k].gain.value=VOL[k];BUSES[k].connect(master(a));}return BUSES[k];}
 function setVol(k,v){VOL[k]=v;if(BUSES[k])BUSES[k].gain.value=v;try{LS.setItem('nbg_vol',JSON.stringify(VOL));}catch(e){}}
 function volPanel(kinds){const p=document.getElementById('volPanel');p.innerHTML='<h4>VOLUME</h4>'+kinds.map(([k,label])=>`<label>${label}<input type="range" min="0" max="100" value="${Math.round(VOL[k]*100)}" data-k="${k}"><b>${Math.round(VOL[k]*100)}</b></label>`).join('');
   p.querySelectorAll('input').forEach(i=>i.oninput=()=>{setVol(i.dataset.k,i.value/100);i.nextElementSibling.textContent=i.value;if(i.dataset.k!=='music')volTest(i.dataset.k);});}
@@ -310,7 +317,7 @@ function fem(k){const a=ac(),b=FEM[k];if(!a||!b)return 0;const t=Math.max(a.curr
 function annReset(){H.ann={};}
 function annCheck(){if(H.phase!=='match'||!H.rules)return;H.ann=H.ann||{};const L=H.left,total=H.rules.matchSec||240,goal=H.rules.goal||0,mode=H.cfg.mode;
   for(const [t,k] of [[120,'min2'],[60,'min1'],[30,'s30'],[10,'s10'],[5,'n5'],[4,'n4'],[3,'n3'],[2,'n2'],[1,'n1']])
-    if(L<=t&&L>t-3&&!H.ann[k]&&total>t+10){H.ann[k]=1;fem(k);}
+    if(L<=t&&L>t-3&&!H.ann[k]&&total>t+10){H.ann[k]=1;fem(k);if(k==='s30'&&musCur&&musCur.k==='match')musCur.s.playbackRate.linearRampToValueAtTime(1.06,ac().currentTime+3);}
   if(mode==='elim'||!goal)return;
   let lead=Math.max(H.score.A||0,H.score.B||0);if(mode==='ffa'){lead=0;for(const p of H.players.values())lead=Math.max(lead,p.k||0);}
   const rem=goal-lead;
@@ -350,14 +357,14 @@ function callout(key){const a=ac();const buf=VO[key];if(!a||!buf)return false;du
 
 /* ---------- 3D: lobby stage, intro line-up, podium ---------- */
 const canvas=$('c');const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
-renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
 const camera=new THREE.PerspectiveCamera(38,1,.1,200);
 let K=1;function resize(){K=clamp(Math.min(innerWidth/2560,innerHeight/1440),.5,1.5);document.documentElement.style.setProperty('--k',K.toFixed(4));renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();sizeMap();}
 addEventListener('resize',resize);
 const scene=new THREE.Scene();
 // the mystic chamber: a round magic library with a shaft of light on the summoning circle (lib/chamber.js)
 const CH=buildChamber(scene);
-scene.add(new THREE.HemisphereLight(0xffe8d0,0x2a2038,1.25));
+scene.add(new THREE.HemisphereLight(0xffe8d8,0x4a3a60,1.75));
 const keyL=new THREE.DirectionalLight(0xffe2c0,1.35);keyL.position.set(3,8,8);scene.add(keyL);
 const rimA=new THREE.PointLight(0x2ee6d6,30,18,1.6);rimA.position.set(-6,3,-2);scene.add(rimA);const rimB=new THREE.PointLight(0xff4655,30,18,1.6);rimB.position.set(6,3,-2);scene.add(rimB);
 // MVP spotlight: a soft light cone + golden ring
@@ -466,9 +473,13 @@ $('maps').onclick=e=>{const b=e.target.closest('[data-map]');if(b){socket.emit('
 const MAP_INFO={castle:'Sunset castle: a keep in the middle, a long balcony and tight galleries.',library:'Candle-lit library: shelves, reading galleries and the great orb.',harbor:'Night harbour: docks, a ship in the canal and two watchtowers.',
   grove:'A forest village of tree houses around the Great Stump.',hollow:'A haunted cabin, a graveyard and a glowing pumpkin patch.',shrine:'Mossy temple ruins under the gaze of the old forest statue.',
   mushroom:'You are tiny in a garden: three routes, the teacup and the flowerpot rooms, fairy-ring teleports and leaf curtains around the giant mushroom.',frost:'An icy pass under the aurora: a frozen pond and a high ridge.'};
+// the rotating view is a small video painted on a canvas (a <video> inside the zoomed interface leaves a ghost box in Chrome)
+const PV=Object.assign(document.createElement('video'),{muted:true,loop:true,playsInline:true});let pvOn=0;
+function prevPlay(id){const u='maps/'+id+'.mp4',c=$('mapPrev').querySelector('canvas'),g=c.getContext('2d');if(PV.getAttribute('src')!==u){PV.src=u;g.fillStyle='#0f1923';g.fillRect(0,0,480,270);}const q=PV.play();q&&q.catch(()=>{});if(pvOn)return;pvOn=1;
+  const step=()=>{if(!$('mapPrev').classList.contains('on')){pvOn=0;PV.pause();return;}if(PV.readyState>=2)g.drawImage(PV,0,0,480,270);requestAnimationFrame(step);};setTimeout(step,30);}
 let prevT=null;
 function mapPrev(id,ms){const el=$('mapPrev');clearTimeout(prevT);if(!id){el.classList.remove('on');return;}const m=(H.cfg.maps||[]).find(x=>x.id===id);
-  el.querySelector('img').src='maps/'+id+'.webp';el.querySelector('b').textContent=(m?m.name:id).toUpperCase();el.querySelector('span').textContent=MAP_INFO[id]||'';el.classList.add('on');if(ms)prevT=setTimeout(()=>el.classList.remove('on'),ms);}
+  prevPlay(id);el.querySelector('b').textContent=(m?m.name:id).toUpperCase();el.querySelector('span').textContent=MAP_INFO[id]||'';el.classList.add('on');if(ms)prevT=setTimeout(()=>el.classList.remove('on'),ms);}
 $('maps').addEventListener('pointerover',e=>{const b=e.target.closest('[data-map]');if(b&&e.pointerType==='mouse')mapPrev(b.dataset.map);});
 $('maps').addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')mapPrev(null);});
 function onRoster(d){H.roster=d.players;if(d.cfg)applyCfg(d.cfg);
@@ -496,7 +507,7 @@ socket.on('phase',d=>{if(d.rules)H.rules=d.rules;if(d.cfg)applyCfg(d.cfg);
   if(d.phase==='lobby'){toLobby();}
   if(d.phase==='countdown'){H.phase='countdown';playIntro(d.in||7);}
   if(d.phase==='match'){H.phase='match';showMatch();}});
-socket.on('s',d=>{H.left=d.l;H.obj=d.m||{};if(H.obj.sc)H.score=H.obj.sc;annCheck();const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.y=y||0;s.f=f;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.prot=!!(f&8);s.t=t;if(k!=null)s.k=k;}});
+socket.on('s',d=>{H.left=d.l;H.obj=d.m||H.obj||{};if(H.obj.sc)H.score=H.obj.sc;annCheck();const t=performance.now();for(const [n,x,z,ry,hp,f,y,k] of d.p){const s=H.players.get(n);if(!s)continue;s.px=s.x;s.pz=s.z;s.x=x;s.z=z;s.y=y||0;s.f=f;s.ry=ry;s.hp=hp;s.alive=!!(f&1);s.cast=!!(f&4);s.prot=!!(f&8);s.t=t;if(k!=null)s.k=k;}});
 const SHOTS=new Map();const MARKS=[];
 // ultimates on the tactical map: a coloured blast ring (meteor, comets, nova, growth) or a thick line (beam, chain) and the spell's name
 const UFX=[],ULTN=['WILD GROWTH','METEOR','ARCANE BEAM','FROST NOVA','STORM CHAIN','COMET RAIN'];
@@ -635,11 +646,13 @@ function drawMap(now){const g=mg;g.clearRect(0,0,map.width,map.height);
     else{g.fillStyle=m.hit?m.c:'#ffffff66';g.beginPath();g.arc(mx(m.x),mz(m.z),(.3+age*2)*MS,0,7);g.fill();}}
   // wizards (interpolated between 15 Hz snapshots)
   g.font=`700 ${Math.max(14,MS*.85)|0}px "Barlow Condensed",sans-serif`;g.textAlign='center';
+  const live3=document.body.classList.contains('spec');
   for(const p of H.players.values()){if(!p.alive)continue;const k=clamp((now-(p.t||0))/66,0,1);const x=p.px+(p.x-p.px)*k,z=p.pz+(p.z-p.pz)*k;const col=pcol(p);
     g.fillStyle=col+'44';g.beginPath();g.moveTo(mx(x),mz(z));g.arc(mx(x),mz(z),3.2*MS,Math.PI/2-p.ry-.45,Math.PI/2-p.ry+.45);g.closePath();g.fill();
     g.fillStyle=col;g.strokeStyle='#0f1923';g.lineWidth=3;g.beginPath();g.arc(mx(x),mz(z),.75*MS,0,7);g.fill();g.stroke();
     g.fillStyle=SKC[p.skin];g.beginPath();g.arc(mx(x),mz(z),.32*MS,0,7);g.fill();
     if(p.prot){g.strokeStyle='#2ee6d6';g.lineWidth=2;g.setLineDash([4,4]);g.beginPath();g.arc(mx(x),mz(z),1.25*MS,0,7);g.stroke();g.setLineDash([]);}   // spawn protection
+    if(live3)continue; // the broadcast already shows names and voice lines over each wizard
     g.fillStyle='#ece8e1';g.fillText(p.name.toUpperCase(),mx(x),mz(z)-1.2*MS);
     if(p.say){const a=(now-p.say.at)/1000;if(a>2.6)p.say=null;else{const f0=g.font;g.font=`700 ${Math.max(18,MS*1.15)|0}px "Barlow Condensed",sans-serif`;const al=Math.min(1,a*8,(2.6-a)*3),w=g.measureText(p.say.t).width+MS*1.1,h=Math.max(24,MS*1.6),bx=mx(x),by=mz(z)-3*MS-Math.min(1,a*6)*MS*.3;
       g.globalAlpha=al;g.fillStyle='#ece8e1';g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.roundRect(bx-w/2,by-h*.78,w,h,h/2);g.fill();g.stroke();
@@ -700,19 +713,18 @@ let buildArenaFn=null;
 function prepReplay(mapId){if(RP.map===mapId&&RP.job)return RP.job;RP.map=mapId;
   RP.job=(async()=>{if(!buildArenaFn)buildArenaFn=(await import('./lib/arena3d.js')).buildArena;
     if(RP.arena){RP.arena.dispose();RP.arena=null;}if(!RP.scene){RP.scene=new THREE.Scene();}
-    const a=await buildArenaFn(RP.scene,ARENA.get(mapId),{});if(RP.map!==mapId){a.dispose();return;}RP.arena=a;})().catch(e=>{console.warn('replay arena',e);RP.map=null;RP.job=null;});
-  for(const k of ['nature','fire','arcane','ice','lightning','star'])loadOne('cast_'+k+'_1');return RP.job;}
+    const a=await buildArenaFn(RP.scene,ARENA.get(mapId),{low:SP.gfx>=3});if(RP.map!==mapId){a.dispose();return;}RP.arena=a;})().catch(e=>{console.warn('replay arena',e);RP.map=null;RP.job=null;});
+  for(const k of ['nature','fire','arcane','ice','lightning','star'])loadOne('cast_'+k+'_1');for(const k of ['ult_nature','ult_arcane','ult_ice','ult_fire_1','ult_lightning_1','ult_star_1','soul_1','arrive_1'])loadOne(k);return RP.job;}
+// the broadcast has sound too, low under the music: spells, impacts of the ultimates, eliminations (never two of the same at once)
+const CD={};function castFx(k,v,gap=.12){const a=ac(),b=FX[k];if(!a||!b||b===1||!b.duration||a.currentTime<(CD[k]||0))return;CD[k]=a.currentTime+gap;playBuf(b,v);}
 function loadOne(k){const a=ac();if(!a||FX[k])return;FX[k]=1;fetch('sfx/fx/'+k+'.mp3').then(r=>r.arrayBuffer()).then(b=>a.decodeAudioData(b)).then(buf=>FX[k]=buf).catch(()=>{delete FX[k];});}
 const SPN=['nature','fire','arcane','ice','lightning','star'];
-function rpBeam(x0,y0,z0,x1,y1,z1,col,hd){const a=V(x0,y0,z0),b=V(x1,y1,z1),L=a.distanceTo(b);if(L<.05)return;
-  const m=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,1,6,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending}));
-  m.geometry.rotateX(Math.PI/2);m.position.copy(a).lerp(b,.5);m.lookAt(b);m.scale.set(1,1,L);RP.scene.add(m);
-  const g=new THREE.Sprite(new THREE.SpriteMaterial({map:KIT.TEX_GLOW,color:col,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));g.position.copy(b);g.scale.setScalar(hd?2.4:1.4);RP.scene.add(g);
-  RP.beams.push({m,g,t:0});}
+let FXR=null;const fxr=()=>FXR||(FXR=createFx(RP.scene,{glow:KIT.TEX_GLOW,star:KIT.TEX_STAR,max:1200}));
+function rpBeam(x0,y0,z0,x1,y1,z1,skin,hd,big=1){fxr().beam(V(x0,y0,z0),V(x1,y1,z1),SKC[skin]||'#fff',skin,!!hd,{big});}
 function runReplay(d){return new Promise(async done=>{
   await prepReplay(d.map);if(!RP.arena||!d.f.length){done();return;}
-  specHide();specFade(false);for(const e of RP.ents.values())RP.scene.remove(e.g);RP.ents.clear();
-  for(const p of d.players){const g=new THREE.Group();const w=KIT.makeAvatar(p.skin,p.look);w.root.scale.setScalar(1.15);g.add(w.root);
+  specHide();specFade(false);for(const e of RP.ents.values())freeWizard(e.g,e.w.root);RP.ents.clear();
+  for(const p of d.players){const g=new THREE.Group();const w=KIT.makeAvatar(p.skin,p.look);w.root.scale.setScalar(1.15);w.root.traverse(o=>{if(o.isMesh)o.castShadow=true;});g.add(w.root);
     if(p.n===d.n){const tag=nameTag(p.name,d.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color,p.medal|0);tag.position.y=2.25;g.add(tag);}
     g.visible=false;RP.scene.add(g);RP.ents.set(p.n,{g,w,p,alive:false,x:0,z:0});}
   RP.d=d;RP.t=-1.6;RP.last=0;RP.M=ARENA.get(d.map);RP.ki=0;RP.si=0;RP.active=true;RP.done=done;RP.cp.set(0,0,0);
@@ -730,10 +742,8 @@ function rpUpdate(dt){const d=RP.d;RP.t+=dt;const t=Math.max(0,RP.t);
     e.g.visible=alive||e.w._deadT>0;e.w.crouch(!!(a[5]&32));e.w.stride(moved<1.5&&alive?moved:0,dt,!!(a[5]&16));e.w.update(dt);}
   // shots and eliminations as they happened
   while(RP.si<d.s.length&&d.s[RP.si][0]<=t){const q=d.s[RP.si++];const e=RP.ents.get(q[1]);const col=d.mode==='ffa'||true?SKC[q[2]]:'#fff';
-    rpBeam(q[3],q[4],q[5],q[6],q[7],q[8],col,q[10]);if(e)e.w.play('swing');if(q[1]===d.n){const b=FX['cast_'+SPN[q[2]]+'_1'];if(b&&b!==1)playBuf(b,.45);}}
-  while(RP.ki<d.k.length&&d.k[RP.ki][0]<=t){const q=d.k[RP.ki++];if(q[1]===d.n){SFX.kill();const v=d.players.find(p=>p.n===q[2]);const el=document.createElement('div');el.textContent=(q[3]?'◎ ':'')+'ELIMINATED '+(v?v.name.toUpperCase():'');$('potmFeed').appendChild(el);}}
-  for(const b of RP.beams){b.t+=dt;const o=Math.max(0,1-b.t/.35);b.m.material.opacity=.9*o;b.g.material.opacity=o;}
-  RP.beams=RP.beams.filter(b=>{if(b.t<.35)return true;RP.scene.remove(b.m,b.g);b.m.geometry.dispose();return false;});
+    rpBeam(q[3],q[4],q[5],q[6],q[7],q[8],q[2],q[10]);if(e)e.w.play('swing');if(q[1]===d.n){const b=FX['cast_'+SPN[q[2]]+'_1'];if(b&&b!==1)playBuf(b,.45);}}
+  while(RP.ki<d.k.length&&d.k[RP.ki][0]<=t){const q=d.k[RP.ki++];{const ve=RP.ents.get(q[2]),vp=d.players.find(p=>p.n===q[2]);if(ve&&vp)fxr().kill(ve.x,ve.g.position.y,ve.z,d.mode==='ffa'?SKC[vp.skin]:TEAM[vp.team].color);}if(q[1]===d.n){SFX.kill();const v=d.players.find(p=>p.n===q[2]);const el=document.createElement('div');el.textContent=(q[3]?'◎ ':'')+'ELIMINATED '+(v?v.name.toUpperCase():'');$('potmFeed').appendChild(el);}}
   // camera: over the shoulder of the featured wizard
   const me=RP.ents.get(d.n);if(me){const ry=me.ry||0,px=me.x,pz=me.z,py=me.g.position.y;
     // keep the camera out of the walls: pull it in along the line from the wizard's head
@@ -741,7 +751,7 @@ function rpUpdate(dt){const d=RP.d;RP.t+=dt;const t=Math.max(0,RP.t);
     try{const h=RP.M.ray3(px,py+1.5,pz,bx/bl,by/bl,bz/bl,bl);if(h<bl)dist=Math.max(.8,h-.35);}catch(e){}
     _cp.set(px+bx/bl*dist,py+1.5+by/bl*dist,pz+bz/bl*dist);_cl.set(px+Math.sin(ry)*9,py+1.2,pz+Math.cos(ry)*9);
     if(RP.cp.lengthSq()===0){RP.cp.copy(_cp);RP.cl.copy(_cl);}RP.cp.lerp(_cp,Math.min(1,dt*4));RP.cl.lerp(_cl,Math.min(1,dt*4));}
-  RP.cam.position.copy(RP.cp);RP.cam.lookAt(RP.cl);RP.cam.aspect=innerWidth/innerHeight;RP.cam.updateProjectionMatrix();
+  RP.cam.position.copy(RP.cp);RP.cam.lookAt(RP.cl);RP.cam.aspect=innerWidth/innerHeight;RP.cam.updateProjectionMatrix();fxr().tick(dt,RP.cam);lightsTick(dt);if(RP.arena&&RP.arena.shadows)RP.arena.shadows(SP.shadows,{x:RP.cl.x*.5+RP.cp.x*.5,z:RP.cl.z*.5+RP.cp.z*.5});
   if(RP.arena)RP.arena.update(dt,performance.now()/1000,{},()=>null);
   if(RP.t>=d.len+.4){RP.active=false;show('potm',false);const f=RP.done;RP.done=null;f&&f();}}
 function playBuf(b,v){const a=ac();if(!a)return;const s=a.createBufferSource(),g=a.createGain();g.gain.value=v;s.buffer=b;s.connect(g).connect(bus('sfx'));s.start();}
@@ -750,7 +760,7 @@ function playBuf(b,v){const a=ac();if(!a)return;const s=a.createBufferSource(),g
 /* ---------- live 3D broadcast: the projector shows the match itself, a director camera follows the action ----------
    It reuses the replay's scene and arena (built while the intro plays). The tactical map shrinks into a minimap.
    V (or the VIEW button) switches between the broadcast and the full tactical map; a slow PC falls back to the map by itself. */
-const SP={want:LS.getItem('nbg_view')!=='map',ents:new Map(),cam:new THREE.PerspectiveCamera(46,1,.5,400),cp:V(),cl:V(),fx:0,fz:0,yaw:.6,dist:24,hot:[],focus:null,focusUntil:0,beams:[],rings:[],fa:0,fn:0,slow:0,shadows:true,started:false};
+const SP={want:LS.getItem('nbg_view')!=='map',ents:new Map(),cam:new THREE.PerspectiveCamera(46,1,.5,400),cp:V(),cl:V(),fx:0,fz:0,yaw:.6,dist:24,hot:[],focus:null,focusUntil:0,beams:[],rings:[],fa:0,fn:0,slow:0,shadows:true,started:false,gfx:(()=>{const [v,t]=(LS.getItem('nbg_pgfx')||'').split('|');return v&&Date.now()-t<7*864e5?Math.min(3,+v||0):0;})()};
 const specOK=()=>SP.want&&RP.arena&&RP.map===H.cfg.map&&!RP.active&&H.phase==='match';
 function specStart(){SP.started=true;SP.hot=[];SP.focus=null;SP.cp.set(0,0,0);SP.slow=0;SP.fa=SP.fn=0;specLayout();}
 function specLayout(){document.body.classList.toggle('spec',!!(SP.want&&H.phase==='match'));const b=$('viewBtn');if(b)b.textContent=SP.want?'VIEW · MAP':'VIEW · 3D';requestAnimationFrame(sizeMap);}
@@ -758,43 +768,45 @@ function specToggle(){SP.want=!SP.want;if(!SP.want)specFade(false);try{LS.setIte
 addEventListener('keydown',e=>{if((e.key==='v'||e.key==='V')&&H.phase==='match'&&!e.target.closest('input'))specToggle();});
 function specSync(){const col=p=>H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color;
   for(const p of H.players.values()){let e=SP.ents.get(p.n);const lk=JSON.stringify(p.look||{});
-    if(e&&(e.skin!==p.skin||e.team!==p.team||e.lk!==lk)){RP.scene.remove(e.g);SP.ents.delete(p.n);e=null;}
+    if(e&&(e.skin!==p.skin||e.team!==p.team||e.lk!==lk)){freeWizard(e.g,e.w.root);SP.ents.delete(p.n);e=null;}
     if(!e){const g=new THREE.Group();const w=KIT.makeAvatar(p.skin,p.look);w.root.scale.setScalar(1.15);w.root.traverse(o=>{if(o.isMesh)o.castShadow=true;});g.add(w.root);
       const ring=new THREE.Mesh(new THREE.RingGeometry(.55,.75,28),new THREE.MeshBasicMaterial({color:col(p),transparent:true,opacity:.9,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.y=.04;g.add(ring);
       const tag=nameTag(p.name,col(p),p.medal|0);tag.position.y=2.6;tag.scale.multiplyScalar(1.9);g.add(tag);
       g.visible=false;RP.scene.add(g);e={g,w,tag,skin:p.skin,team:p.team,lk,x:p.x||0,z:p.z||0,y:0,ry:p.ry||0,alive:false};SP.ents.set(p.n,e);}}
-  for(const [n,e] of SP.ents)if(!H.players.has(n)){RP.scene.remove(e.g);SP.ents.delete(n);}}
-function specHide(){for(const e of SP.ents.values())e.g.visible=false;for(const b of SP.beams){RP.scene.remove(b.m,b.g);b.m.geometry.dispose();}SP.beams=[];for(const r of SP.rings)RP.scene.remove(r.m);SP.rings=[];}
+  for(const [n,e] of SP.ents)if(!H.players.has(n)){freeWizard(e.g,e.w.root);SP.ents.delete(n);}}
+function specHide(){for(const d of SAYB)d.style.display='none';for(const e of SP.ents.values())e.g.visible=false;if(FXR)FXR.clear();}
 function heat(x,z,w){SP.hot.push({x,z,w,t:performance.now()/1000});if(SP.hot.length>40)SP.hot.shift();}
 function specShot(d){if(!specOK())return;const e=SP.ents.get(d.o),col=SKC[d.s]||'#fff';heat(d.x1,d.z1,1);
-  const a=e&&e.g.visible?e.w.handWorld():V(d.x0,(d.y0||1.3),d.z0);const b=V(d.x1,d.y1??1.2,d.z1),L=a.distanceTo(b);if(L<.05)return;
-  const m=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,1,6,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.95,depthWrite:false,blending:THREE.AdditiveBlending}));
-  m.geometry.rotateX(Math.PI/2);m.position.copy(a).lerp(b,.5);m.lookAt(b);m.scale.set(1,1,L);RP.scene.add(m);
-  const g=new THREE.Sprite(new THREE.SpriteMaterial({map:KIT.TEX_GLOW,color:col,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));g.position.copy(b);g.scale.setScalar(d.hd?3:1.8);RP.scene.add(g);
-  SP.beams.push({m,g,t:0});if(e)e.w.play('swing');if(d.h){const v=SP.ents.get(d.h);if(v)v.w.play('hit');}}
+  const a=e&&e.g.visible?e.w.handWorld():V(d.x0,(d.y0||1.3),d.z0),b=V(d.x1,d.y1??1.2,d.z1);fxr().beam(a,b,col,d.s,!!d.hd,{big:1.7});castFx('cast_'+SPN[d.s]+'_1',.2); // bigger than on the phones: the camera is far away
+  if(e)e.w.play('swing');if(d.h){const v=SP.ents.get(d.h);if(v)v.w.play('hit');}}
 function specKill(d){if(!specOK())return;const v=H.players.get(d.v);if(!v)return;heat(v.x,v.z,4);
   // the director cuts to the elimination for a moment
-  SP.focus={x:v.x,z:v.z};SP.focusUntil=performance.now()/1000+2.4;specRing(v.x,(v.y||0)+.1,v.z,SKC[(H.players.get(d.a)||{}).skin]||'#fff',3.2,.8);}
-function specUlt(d){if(!specOK())return;const c=SKC[d.s]||'#ffcf6b';const x=d.x??d.x1??d.x0,z=d.z??d.z1??d.z0;if(x==null)return;heat(x,z,3);specRing(x,.15,z,c,d.r||5,d.k==='boom'?.7:1.2);}
-const SPRG=new THREE.RingGeometry(.86,1,48);
-function specRing(x,y,z,col,r,life){const m=new THREE.Mesh(SPRG,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.set(x,y,z);RP.scene.add(m);SP.rings.push({m,r,life,t:0});}
+  SP.focus={x:v.x,z:v.z};SP.focusUntil=performance.now()/1000+2.4;fxr().kill(v.x,v.y||0,v.z,H.cfg.mode==='ffa'?SKC[v.skin]:TEAM[v.team].color);castFx('soul_1',.35);}
+function specUlt(d){if(!specOK())return;const c=SKC[d.s]||'#ffcf6b';const x=d.x??d.x1??d.x0,z=d.z??d.z1??d.z0,y=d.y??0;if(x==null)return;heat(x,z,3);const F=fxr(),e=SP.ents.get(d.o),up=!!d.k&&d.x0==null;if(up?d.k==='fire'||d.k==='star':d.k!=='fire'&&d.k!=='star')castFx('ult_'+d.k+(['fire','lightning','star'].includes(d.k)?'_1':''),d.k==='star'?.4:.6,.2); // up: the delayed blow (meteor, comets)
+  if(!up&&e){F.groundRunes(e.x,e.y,e.z,c,3,1.4);spellLight({x:e.x,y:e.y+1.5,z:e.z},c,26,15,1);}
+  if(d.k==='fire'){if(!up){F.groundRunes(x,y,z,'#ff6a3a',5.4,d.delay||1);F.beam(V(x+8,y+30,z-6),V(x,y+.4,z),'#ff7a30',1,true,{big:3.4,silent:1});}else{spellLight({x,y:y+1.5,z},'#ff7a30',46,20,.9);F.ring(x,y,z,'#ffb070',1,d.r||5.2,.7,1);F.puff(x,y+.4,z,'#ffd27a',34,9,.9,.9,{grav:-2});F.puff(x,y+.4,z,'#ff4630',34,6,1.2,1.2,{grav:-3});}}
+  else if(d.k==='star'){if(!up)F.groundRunes(x,y,z,c,4.6,2.6);else F.beam(V(x+1.5,y+14,z-1),V(x,y+.3,z),c,5,false,{big:2,silent:1});}
+  else if(d.k==='arcane'&&e&&d.x1!=null)F.beam(e.w.handWorld(),V(d.x1,d.y1??1.2,d.z1),c,2,true,{big:3});
+  else if(d.k==='lightning'){const h=d.chain||[];for(let i=1;i<h.length;i++)setTimeout(()=>{if(specOK())F.beam(i===1&&e?e.w.handWorld():V(...h[i-1]),V(...h[i]),c,4,false,{big:2});},i*90);}
+  else{F.ring(x,y,z,c,1,d.r||8,.9,1);F.ring(x,y,z,'#ffffff',.5,(d.r||8)*.7,.7,.7);for(let i=0;i<46;i++){const a=i/46*6.283;F.emit(x,y+.4,z,Math.cos(a)*11,1.5+Math.random()*2.5,Math.sin(a)*11,.8,.5,i%2?'#ffffff':c,{drag:2.6,star:1});}}}
 // tree crowns, roofs and other things hanging over the play area turn see-through in the broadcast (not in the replay)
 function specFade(on){if(!RP.arena)return;if(SP.ovhFor!==RP.arena){SP.ovhFor=RP.arena;SP.ovh=[];const bb=new THREE.Box3(),seen=new Set();
     RP.arena.root.traverse(o=>{if(!(o.isMesh||o.isInstancedMesh)||o.isSprite)return;bb.setFromObject(o);if(bb.isEmpty()||bb.min.y<3||bb.max.y-bb.min.y>16)return;
       for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m&&!seen.has(m)&&!m.transparent){seen.add(m);SP.ovh.push(m);}});SP.faded=false;}
   if(SP.faded===on)return;SP.faded=on;for(const m of SP.ovh){m.transparent=on;m.opacity=on?.3:1;m.depthWrite=!on;m.needsUpdate=true;}}
-function specUpdate(dt){specSync();specFade(true);const now=performance.now()/1000;let ax=0,az=0,an=0,minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9;
+// voice lines as speech bubbles over the wizards in the broadcast
+const SAYB=[];function specSays(){let box=$('says');if(!box){box=document.createElement('div');box.id='says';document.body.appendChild(box);}let i=0;const now=performance.now();
+  if(specOK())for(const [n,e] of SP.ents){const p=H.players.get(n);if(!p||!p.say||!e.g.visible)continue;const a=(now-p.say.at)/1000;if(a>2.6){p.say=null;continue;}const v=V(e.x,(e.y||0)+3.5,e.z).project(SP.cam);if(v.z>1||Math.abs(v.x)>.95||Math.abs(v.y)>.95)continue;
+    let d=SAYB[i];if(!d){d=document.createElement('div');box.appendChild(d);SAYB.push(d);}i++;if(d.textContent!==p.say.t)d.textContent=p.say.t;d.style.display='';d.style.setProperty('--c',H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color);d.style.opacity=Math.min(1,a*8,(2.6-a)*3);d.style.transform=`translate(${(v.x*.5+.5)*innerWidth}px,${(.5-v.y*.5)*innerHeight}px) translate(-50%,-100%) scale(${Math.min(1,.6+a*4)})`;}
+  for(;i<SAYB.length;i++)SAYB[i].style.display='none';}
+function specUpdate(dt){specSync();specSays();specFade(true);const now=performance.now()/1000;let ax=0,az=0,an=0,minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9;
   for(const [n,e] of SP.ents){const p=H.players.get(n);if(!p){e.g.visible=false;continue;}
-    const alive=!!p.alive;if(alive!==e.alive){if(e.alive&&!alive)e.w.play('die');else if(alive){e.w.play('revive');e.x=p.x;e.z=p.z;}e.alive=alive;}
+    const alive=!!p.alive;if(alive!==e.alive){if(e.alive&&!alive)e.w.play('die');else if(alive){e.w.play('revive');e.x=p.x;e.z=p.z;fxr().arrive(p.x,p.y||0,p.z,H.cfg.mode==='ffa'?SKC[p.skin]:TEAM[p.team].color);}e.alive=alive;}
     const far=Math.hypot(p.x-e.x,p.z-e.z)>5,k=far?1:Math.min(1,dt*12),ox=e.x,oz=e.z;e.x+=(p.x-e.x)*k;e.z+=(p.z-e.z)*k;e.y+=((p.y||0)-e.y)*Math.min(1,dt*12);
     let dr=(p.ry||0)-e.ry;dr=Math.atan2(Math.sin(dr),Math.cos(dr));e.ry+=dr*Math.min(1,dt*10);
     e.g.position.set(e.x,e.y,e.z);e.g.rotation.y=e.ry;e.g.visible=alive||e.w._deadT>0;const moved=far?0:Math.hypot(e.x-ox,e.z-oz);
     e.w.crouch(!!((p.f||0)&32));e.w.stride(alive?moved:0,dt,!!((p.f||0)&16));e.w.update(dt);
     if(alive){ax+=e.x;az+=e.z;an++;minx=Math.min(minx,e.x);maxx=Math.max(maxx,e.x);minz=Math.min(minz,e.z);maxz=Math.max(maxz,e.z);}}
-  for(const b of SP.beams){b.t+=dt;const o=Math.max(0,1-b.t/.4);b.m.material.opacity=.95*o;b.g.material.opacity=o;}
-  SP.beams=SP.beams.filter(b=>{if(b.t<.4)return true;RP.scene.remove(b.m,b.g);b.m.geometry.dispose();b.m.material.dispose();b.g.material.dispose();return false;});
-  for(const r of SP.rings){r.t+=dt;const k=r.t/r.life;r.m.scale.setScalar(.3+r.r*k);r.m.material.opacity=.9*(1-k);}
-  SP.rings=SP.rings.filter(r=>{if(r.t<r.life)return true;RP.scene.remove(r.m);r.m.material.dispose();return false;});
   // director: the kill it just cut to, else where the spells are flying (last 3 s), else the middle of the fight
   let fx=0,fz=0,spread=10;
   if(SP.focus&&now<SP.focusUntil){fx=SP.focus.x;fz=SP.focus.z;spread=4;}
@@ -806,16 +818,18 @@ function specUpdate(dt){specSync();specFade(true);const now=performance.now()/10
   let elT=1.4;for(const e of [1.08,1.17,1.26,1.4]){const dx=Math.sin(SP.yaw)*Math.cos(e),dz=Math.cos(SP.yaw)*Math.cos(e),dy=Math.sin(e);let hit=SP.dist;try{hit=RP.M.ray3(SP.fx,1.6,SP.fz,dx,dy,dz,SP.dist);}catch(x){}if(hit>=SP.dist-.5){elT=e;break;}}
   SP.el=(SP.el||1)+(elT-(SP.el||1))*Math.min(1,dt*1.5);const el=SP.el,cx=SP.fx+Math.sin(SP.yaw)*SP.dist*Math.cos(el),cz=SP.fz+Math.cos(SP.yaw)*SP.dist*Math.cos(el),cy=SP.dist*Math.sin(el)+1.6;
   _cp.set(cx,cy,cz);_cl.set(SP.fx,.8,SP.fz);if(SP.cp.lengthSq()===0){SP.cp.copy(_cp);SP.cl.copy(_cl);}SP.cp.lerp(_cp,Math.min(1,dt*2.2));SP.cl.lerp(_cl,Math.min(1,dt*2.6));
-  SP.cam.position.copy(SP.cp);SP.cam.lookAt(SP.cl);SP.cam.aspect=innerWidth/innerHeight;SP.cam.updateProjectionMatrix();
+  SP.cam.position.copy(SP.cp);SP.cam.lookAt(SP.cl);SP.cam.aspect=innerWidth/innerHeight;SP.cam.updateProjectionMatrix();fxr().tick(dt,SP.cam);lightsTick(dt);
   if(RP.arena){RP.arena.update(dt,now,H.obj||{},n=>{const e=SP.ents.get(n);return e?{x:e.x,y:e.y,z:e.z}:null;});if(RP.arena.shadows)RP.arena.shadows(SP.shadows,{x:SP.fx,z:SP.fz});}
-  // a slow projector PC: first drop the shadows, then go back to the plain tactical map
-  SP.fa+=dt;SP.fn++;if(SP.fa>3){const fps=SP.fn/SP.fa;SP.fa=SP.fn=0;if(fps<30&&SP.shadows)SP.shadows=false;else if(fps<20&&++SP.slow>=2){SP.want=false;specHide();specLayout();}}}
+  // a slow projector PC steps down once and remembers it: resolution → lite materials → no shadows → the plain tactical map
+  SP.fa+=dt;SP.fn++;if(SP.fa>3){const fps=SP.fn/SP.fa;SP.fa=SP.fn=0;if(fps<33&&SP.gfx<3){if(++SP.slow>=2){SP.slow=0;specGfx(SP.gfx+1);try{LS.setItem('nbg_pgfx',SP.gfx+'|'+Date.now());}catch(e){}}}else if(fps<18&&SP.gfx>=3){if(++SP.slow>=2){SP.want=false;specHide();specLayout();}}else SP.slow=0;}}
+function specGfx(g){SP.gfx=g;renderer.setPixelRatio(Math.min(devicePixelRatio,[1.25,1,.85,.75][g]));resize();if(g>=2&&!isLite())setLite(true,RP.scene,scene);SP.shadows=g<3;}
 
 /* ---------- loop ---------- */
-const clock=new THREE.Clock();const _cp=V(),_cl=V();
+const clock=new THREE.Clock();const _cp=V(),_cl=V();let shTick=0;
+function arenaRender(cam){shTick^=1;renderer.shadowMap.needsUpdate=!!shTick;if(RP.arena&&RP.arena.use)RP.arena.use();renderer.render(RP.scene,cam);}
 function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDelta());const now=performance.now();
-  if(RP.active){const rn=performance.now();rpUpdate(Math.min(.25,(rn-(RP.last||rn))/1000));RP.last=rn;renderer.render(RP.scene,RP.cam);return;}
-  if(H.phase==='match'&&!use3D){if(specOK()){specUpdate(dt);renderer.render(RP.scene,SP.cam);}else if(SP.ents.size&&!RP.active)specHide();drawMap(now);return;}
+  if(RP.active){const rn=performance.now();rpUpdate(Math.min(.25,(rn-(RP.last||rn))/1000));RP.last=rn;arenaRender(RP.cam);return;}
+  if(H.phase==='match'&&!use3D){if(specOK()){specUpdate(dt);arenaRender(SP.cam);}else if(SP.ents.size&&!RP.active)specHide();drawMap(now);return;}
   cat.update(dt);CH.update(dt,now/1000);confUpdate(dt,now/1000);
   if(spot.visible){spot.userData.ring.rotation.z+=dt;spot.userData.ring.scale.setScalar(1+Math.sin(now/300)*.06);}
   CH.setPhase(H.phase);
@@ -830,9 +844,9 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clock.getDel
   else if(CAM.mode==='victory'){const t=CAM.t;const k=clamp(t/3.5,0,1);_cp.set(Math.sin(t*.4)*1.5*(1-k),1.9+k*.4,9+k*2);_cl.set(0,1.5,1.6);CAM.pos.lerp(_cp,Math.min(1,dt*(t<.1?60:3)));CAM.look.lerp(_cl,Math.min(1,dt*3));}
   else if(CAM.mode==='end'){_cp.set(0,3,base+1.5);_cl.set(0,-.6,0);CAM.pos.lerp(_cp,Math.min(1,dt*2));CAM.look.lerp(_cl,Math.min(1,dt*2));}
   else{_cp.set(0,2.8,base+1.2);_cl.set(0,1.75,0);CAM.pos.lerp(_cp,Math.min(1,dt*3));CAM.look.lerp(_cl,Math.min(1,dt*3));}
-  camera.position.copy(CAM.pos);camera.lookAt(CAM.look);
+  camera.position.copy(CAM.pos);camera.lookAt(CAM.look);useLook(null);
   renderer.render(scene,camera);placeChips();}
-resize();frame();
+if(SP.gfx)specGfx(SP.gfx);resize();frame();
 </script>
 </body>
 </html>

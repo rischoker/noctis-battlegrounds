@@ -84,13 +84,13 @@ R("'Pick your wizard, then press READY.'","'Pick your wizard and start the pract
 R("function installHint(){","function installHint(){return;")
 R("const socket=io({transports:['polling','websocket']});","const socket=createLocalSocket();")
 R('<div class="lbl">Room code</div><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters">','<div class="lbl">Practice arena · keyboard &amp; mouse</div><input id="code" type="hidden" value="PRAC">')
-R("$('code').value=(qs.get('r')||localStorage.getItem('nbg_code')||'').toUpperCase();$('name').value=localStorage.getItem('nbg_name')||'';",
-  "let saved='';try{saved=localStorage.getItem('nbg_name')||'';}catch(e){}$('name').value=saved||'Leo';$('code').value='PRAC';")
-R("localStorage.setItem('nbg_code',code);localStorage.setItem('nbg_name',name);localStorage.setItem('nbg_pid_'+code,res.pid);","try{localStorage.setItem('nbg_name',name);}catch(e){}")
-R("const pid=localStorage.getItem('nbg_pid_'+code);","const pid=null;")
+R("$('code').value=(qs.get('r')||LS.getItem('nbg_code')||'').toUpperCase();$('name').value=LS.getItem('nbg_name')||'';",
+  "let saved='';try{saved=LS.getItem('nbg_name')||'';}catch(e){}$('name').value=saved||'Leo';$('code').value='PRAC';")
+R("LS.setItem('nbg_code',code);LS.setItem('nbg_name',name);LS.setItem('nbg_pid_'+code,res.pid);","try{LS.setItem('nbg_name',name);}catch(e){}")
+R("const pid=LS.getItem('nbg_pid_'+code);","const pid=null;")
 R("socket.on('connect',()=>{if(S.code&&S.phase!=='join')doJoin(true);else if(AUTO&&AUTO===$('code').value.trim().toUpperCase()&&$('name').value.trim()){S.code=AUTO;doJoin(true);}});","")
-R("let AUTO=sessionStorage.getItem('nbg_live');","let AUTO=null;")
-R("sessionStorage.setItem('nbg_live',code);","")
+R("let AUTO=SS.getItem('nbg_live');","let AUTO=null;")
+R("SS.setItem('nbg_live',code);","")
 R('<div id="lobbyMsg" class="mn">Waiting for the host to start…</div>',
 '''<div class="botrow mn"><span class="lbl">Allies</span><button class="arrow sm" data-b="A-">−</button><b id="nA">0</b><button class="arrow sm" data-b="A+">+</button>
   <span class="lbl" style="margin-left:14px">Enemies</span><button class="arrow sm" data-b="B-">−</button><b id="nB">0</b><button class="arrow sm" data-b="B+">+</button></div>
@@ -120,7 +120,7 @@ R("ctrl.addEventListener('mousedown',e=>{if(e.button===2){setZoom(true);return;}
 R("addEventListener('mouseup',e=>{if(e.button===2){setZoom(false);return;}if(IN.fireId===null)IN.fire=false;});","addEventListener('mouseup',e=>{if(e.button===2){setZoom(false);return;}IN.mouseDown=false;if(IN.fireId===null)IN.fire=false;});")
 R("addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl)look(e.movementX,e.movementY,true);});","addEventListener('mousemove',e=>{if(document.pointerLockElement===ctrl||(IN.mouseDown&&S.phase==='match'))look(e.movementX,e.movementY,true);});")
 R("    if(IN.fire||IN.holdFire)tryCast();","    if(IN.fire||IN.holdFire)tryCast();if(IN.keys.ArrowLeft)S.yawT=(S.yawT??S.yaw)+2.4*dt;if(IN.keys.ArrowRight)S.yawT=(S.yawT??S.yaw)-2.4*dt;")
-R("const ENT=new Map(); // n -> entity","const ENT=new Map(); // n -> entity\nwindow.__nbg={S,ENT,get BEAMS(){return BEAMS},get camera(){return camera},get AST(){return AST}};")
+R("const ENT=new Map(); // n -> entity","const ENT=new Map(); // n -> entity\nwindow.__nbg={S,ENT,get BEAMS(){return FXK.B},get camera(){return camera},get AST(){return AST}};")
 open(P('public','practice.html'),'w').write(s)
 # artifact copy: three.js and fonts from CDNs, assets beside the page
 art=s.replace('<link rel="stylesheet" href="vendor/fonts.css">','<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Bebas+Neue&display=swap">')

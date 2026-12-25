@@ -3,6 +3,7 @@
 // Everything is procedural (canvas textures, a handful of meshes) so it stays light on the classroom PC.
 // © 2026 Leonardo Pérez Espinosa (Rischoker Arcade).
 import * as THREE from 'three';
+import { flames } from './look.js';
 
 const R_WALL = 17, H_WALL = 18, LEVEL = 6;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -51,7 +52,7 @@ function shelfTexture() {
 
 /* ---------- floor: flagstones with an inlaid brass ring pattern ---------- */
 function floorTexture() {
-  const N = 1024, [c, g] = canvas(N, N), r = rng(11), m = N / 2, s = N / (2 * R_WALL); // px per unit
+  const N = 2048, [c, g] = canvas(N, N), r = rng(11), m = N / 2, s = N / (2 * R_WALL); // px per unit
   g.fillStyle = '#1b1620'; g.fillRect(0, 0, N, N);
   // radial flagstones
   for (let ring = 0; ring < 9; ring++) {
@@ -59,13 +60,16 @@ function floorTexture() {
     for (let k = 0; k < n; k++) {
       const a0 = k / n * Math.PI * 2 + ring * .2, a1 = (k + 1) / n * Math.PI * 2 + ring * .2, l = 20 + r() * 14;
       g.beginPath(); g.arc(m, m, r1 - 2, a0 + .004, a1 - .004); g.arc(m, m, r0 + 2, a1 - .004, a0 + .004, true); g.closePath();
-      g.fillStyle = `hsl(${255 + r() * 25},${8 + r() * 8}%,${l * .55}%)`; g.fill();
+      g.fillStyle = `hsl(${252 + r() * 30},${16 + r() * 12}%,${l * .92}%)`; g.fill();
+      // worn stone: a light bevel, veins and stains
+      g.save(); g.clip(); const am = (a0 + a1) / 2, rm = (r0 + r1) / 2, x = m + Math.cos(am) * rm, y = m + Math.sin(am) * rm, sg = g.createRadialGradient(x - 16, y - 20, 6, x, y, r1 - r0); sg.addColorStop(0, 'rgba(255,235,255,.13)'); sg.addColorStop(.7, 'rgba(0,0,0,0)'); sg.addColorStop(1, 'rgba(0,0,0,.34)'); g.fillStyle = sg; g.fill(); g.strokeStyle = `rgba(210,190,255,${.05 + r() * .1})`; g.lineWidth = 1 + r() * 2; for (let v = 0; v < 3; v++) { let px = x + (r() - .5) * 120, py = y - 90; g.beginPath(); g.moveTo(px, py); for (let q = 0; q < 6; q++) { px += (r() - .5) * 60; py += 34; g.lineTo(px, py); } g.stroke(); } g.restore();
+      g.strokeStyle = 'rgba(255,240,255,.12)'; g.lineWidth = 2.5; g.beginPath(); g.arc(m, m, r1 - 5, a0 + .008, a1 - .008); g.stroke();
     }
   }
-  g.strokeStyle = '#b08a46'; g.globalAlpha = .55;
-  for (const rr of [2.9, 3.15, 8.4, 8.6, 12.3]) { g.lineWidth = rr > 8 ? 3 : 2; g.beginPath(); g.arc(m, m, rr * s, 0, Math.PI * 2); g.stroke(); }
+  g.strokeStyle = '#e0ae52'; g.globalAlpha = .85;
+  for (const rr of [2.9, 3.15, 8.4, 8.6, 12.3]) { g.lineWidth = rr > 8 ? 7 : 5; g.beginPath(); g.arc(m, m, rr * s, 0, Math.PI * 2); g.stroke(); }
   // an 8-point star between the inner rings
-  g.lineWidth = 2; g.beginPath(); for (let k = 0; k <= 16; k++) { const a = k / 16 * Math.PI * 2, rr = (k % 2 ? 4.6 : 8.4) * s; g[k ? 'lineTo' : 'moveTo'](m + Math.cos(a) * rr, m + Math.sin(a) * rr); } g.stroke();
+  g.lineWidth = 5; g.beginPath(); for (let k = 0; k <= 16; k++) { const a = k / 16 * Math.PI * 2, rr = (k % 2 ? 4.6 : 8.4) * s; g[k ? 'lineTo' : 'moveTo'](m + Math.cos(a) * rr, m + Math.sin(a) * rr); } g.stroke();
   g.globalAlpha = 1;
   const t = tex(c); return t;
 }
@@ -103,7 +107,7 @@ export function buildChamber(scene) {
   const root = new THREE.Group(); scene.add(root);
   scene.fog = new THREE.FogExp2(0x120c1c, .016);
   {const [c, g] = canvas(2, 256); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#05030a'); gr.addColorStop(.7, '#120c1c'); gr.addColorStop(1, '#1d1328'); g.fillStyle = gr; g.fillRect(0, 0, 2, 256); scene.background = tex(c);}
-  const wood = new THREE.MeshLambertMaterial({ color: 0x3b2414 }), woodL = new THREE.MeshLambertMaterial({ color: 0x5a3a20 }), stone = new THREE.MeshLambertMaterial({ color: 0x2b2533 }), brass = new THREE.MeshLambertMaterial({ color: 0xb08a46, emissive: 0x2a1c08 });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x5a3820 }), woodL = new THREE.MeshLambertMaterial({ color: 0x7a5030 }), stone = new THREE.MeshLambertMaterial({ color: 0x2b2533 }), brass = new THREE.MeshLambertMaterial({ color: 0xb08a46, emissive: 0x2a1c08 });
 
   // wall of books (open toward the camera)
   const wallG = new THREE.CylinderGeometry(R_WALL, R_WALL, H_WALL, 72, 1, true, Math.PI * .5 - .25, Math.PI + .5);
@@ -163,6 +167,11 @@ export function buildChamber(scene) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: OC[i % OC.length], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     const k = .45 + Math.random() * .7; s.scale.setScalar(k); s.position.set(x, y, z); root.add(s); ORBS.push({ s, x, y, z, k, ph: Math.random() * 6.283, sp: .3 + Math.random() * .5 });
   }
+  // floating candles over the galleries, and tall ones along the walls: one draw call for the wax, one for all the flames
+  {const F = [], Wx = []; for (let i = 0; i < 64; i++) { const a = Math.PI * (.52 + ((i * .618) % 1) * .96) + Math.PI / 2, r = 7.5 + ((i * .377) % 1) * 8, y = 6 + ((i * .271) % 1) * 9, x = Math.cos(a) * r, z = -Math.abs(Math.sin(a) * r); Wx.push([x, y, z, .55]); F.push({ x, y: y + .42, z, s: .5, col: 0xffa84e }); }
+    for (let i = 0; i < 26; i++) { const a = Math.PI * (.5 + (i + .5) / 26) + Math.PI / 2, r = 14.4 - (i % 3) * .5, h = .7 + (i % 4) * .3, x = Math.cos(a) * r, z = -Math.abs(Math.sin(a) * r); Wx.push([x, h / 2, z, h]); F.push({ x, y: h + .16, z, s: .5, col: 0xff9a40 }); }
+    const w = new THREE.InstancedMesh(new THREE.CylinderGeometry(.075, .085, 1, 7), new THREE.MeshLambertMaterial({ color: 0xf6ead0, emissive: 0x6a4a20 }), Wx.length), M = new THREE.Matrix4(); Wx.forEach(([x, y, z, h], i) => { M.makeScale(1, h, 1).setPosition(x, y, z); w.setMatrixAt(i, M); }); root.add(w, flames(F));
+    for (const [x, z] of [[-9.5, -8.5], [9.5, -8.5]]) { const l = new THREE.PointLight(0xffa050, 46, 17, 1.3); l.position.set(x, 4.6, z); root.add(l); }}
   // a few books drifting in the air
   const FLY = []; {const BC = [0x7a1f24, 0x1f3566, 0x244a2f, 0x4b2a5e];
     for (let i = 0; i < 7; i++) { const b = new THREE.Group(), cm = new THREE.MeshLambertMaterial({ color: BC[i % 4] }); const cov = new THREE.Mesh(new THREE.BoxGeometry(.62, .14, .46), cm); const pg = new THREE.Mesh(new THREE.BoxGeometry(.58, .1, .42), new THREE.MeshLambertMaterial({ color: 0xe8dcc0 })); pg.position.x = .03; b.add(cov, pg);

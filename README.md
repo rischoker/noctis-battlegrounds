@@ -94,7 +94,7 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **Mushroom Hollow (rediseñado, dic 2026):** el primer mapa estilo Valorant/CS, 100×72 m (el más grande). Justo por **simetría rotada** (el lado de un equipo es el del otro girado 180°): tres rutas desde cada base (norte, centro, sur), dos **cuartos elevados** con tres puertas cada uno (la **taza de té** al norte, de porcelana, y la **maceta** al sur, de barro), la **hondonada** central con el hongo gigante (colina en el sombrero, dos tramos de hongo repisa), muros de raíz con caras a 45°, **anillos de hadas** que teletransportan (ruta lateral ↔ ruta central) y **cortinas de hojas** en las puertas de la hondonada (se camina y se dispara a través, pero no se ve). Decoración por bando: el lado de la Orden es un prado soleado con margaritas; el del Aquelarre, hongos violetas que brillan. El motor ahora admite bloques girados (`a` en `B()`), cortinas (`leaf`), teletransportes (`TP`) y el ayudante `twin()` para mapas rotados.
 - **Frostspire:** paso helado bajo la aurora: estanque congelado con agujas de hielo (colina), cornisa alta al norte, pinos nevados y nieve cayendo.
 - Modelos de José Saavedra (árbol-casa élfico, estatua del bosque, cabaña, diorama y niños): convertidos a GLB con `meshopt` + texturas WebP (≈1,4 MB en total) en `public/assets/jose/`; se decodifican con `vendor/three/addons/libs/meshopt_decoder.module.js`.
-- **Vista previa:** en el lobby del proyector, al pasar el puntero sobre un mapa (o al tocarlo) sale una tarjeta con el mapa **girando** despacio (WebP animado de 60 cuadros, una vuelta cada ~7 s, `public/maps/<id>.webp`, ~2,4 MB los 8; solo el proyector los descarga, y solo al pasar el puntero) y una descripción. Se regeneran con `public/_laborbit.html` (página de laboratorio, no va al repo).
+- **Vista previa:** en el lobby del proyector, al pasar el puntero sobre un mapa (o al tocarlo) sale una tarjeta con el mapa **girando** despacio (video corto de 60 cuadros pintado en un canvas, una vuelta cada ~7 s, `public/maps/<id>.mp4`, ~1,7 MB los 8; solo el proyector los descarga, y solo al pasar el puntero) y una descripción. Se regeneran con `public/_laborbit.html` (página de laboratorio, no va al repo).
 - Decoración: KayKit Medieval Hexagon (Kay Lousberg, CC0) y Kenney (CC0).
 
 ## Pendiente (siguientes versiones)
@@ -135,6 +135,20 @@ Geometría en `public/shared/arena.js` (registro de mapas: la misma para colisio
 - **Oclusión ambiental falsa:** una franja oscura suave en el piso al pie de cada muro, caja y pilar (una sola llamada de dibujo por mapa).
 - **Feedback de combate en el teléfono:** arco rojo en el borde de la pantalla que señala de dónde vino el golpe, pulso rojo cuando la vida está baja (<35), marcas de quemadura donde caen los hechizos (24 en un pool, se desvanecen), y al eliminar a alguien: mini pausa de 90 ms, sacudida y golpe de FOV. Viñeta cinematográfica suave.
 - **Arreglos:** la cuenta atrás del teléfono sigue al reloj y se corta al empezar la partida (antes un teléfono lento podía mostrar "2" o el nombre del modo encima del juego); favicon (404).
+
+## Renovación visual completa (25 dic 2026)
+- **`public/lib/look.js` (el aspecto):** un solo parche para todos los materiales Lambert (mapas, magos, props), compartido por teléfono y proyector:
+  - **Mapa de luz horneado** visto desde arriba (256 px, se calcula al cargar): cada antorcha, farol, cristal y calabaza ilumina con su color y los muros le hacen sombra; en el mismo mapa va la oclusión ambiental. Cuesta una lectura de textura.
+  - **Luces viajeras** (3): los hechizos, impactos, ultis y eliminaciones iluminan muros, piso y magos.
+  - Contraluz en los magos, niebla baja, brillo hacia el sol, cielos pintados con nubes y viento en el pasto.
+  - **Agrupado de mallas** (`batchStatic`): todo lo que no se mueve se une en pocas mallas (castillo: de 99 a 53 llamadas de dibujo).
+- **`public/lib/tex.js`:** texturas procedurales nuevas a 512 px con relieve (mapa de normales): piedra, losas, tablones, mármol, libros, corteza, follaje, roca, cajas.
+- **`public/lib/dress.js`:** decoración que no cambia las colisiones: antorchas, tapices (sol de la Orden, eclipse del Aquelarre, Noctis en el centro), zócalos y remates, hiedra, pasto, flores, hongos que brillan, escombros, carámbanos, alfombras.
+- **`public/lib/fx.js`:** motor de hechizos para teléfono y proyector: círculo rúnico al lanzar, cabeza y estela propias por túnica, impacto por estilo, el alma del mago al caer y columna de luz al reaparecer. Todas las chispas son una llamada de dibujo y las estelas otra.
+- **`public/lib/stage.js`:** lobby del teléfono: rincón de la biblioteca con tarima de runas, velas, libros flotando y vitral. La cámara mística del proyector tiene velas y piso nuevos.
+- **Calidad automática:** si el teléfono baja de ~38 fps (o el PC del proyector de ~33) baja un escalón y lo recuerda unos días: resolución → materiales ligeros → sin sombras → (proyector) mapa táctico. En ⚙ GRAPHICS del teléfono: AUTO / HIGH / LIGHT. El mapa de sombras se redibuja un cuadro sí y uno no.
+- **Red:** cada foto de la partida lleva solo lo que cambió (completa una vez por segundo): ~40 % menos datos.
+- **Sonido:** 12 efectos nuevos sintetizados (`sfx/fx/hit_*, ui_*, ready, heart, soul_*, arrive_*, ult_*`), limitador al final de la mezcla, latido con vida baja, la transmisión del proyector ya tiene hechizos (bajitos) y la música se acelera un poco en los últimos 30 s.
 
 ## Autoría y créditos
 

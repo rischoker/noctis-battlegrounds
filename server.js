@@ -46,7 +46,7 @@ app.get('/sw.js', (_q, res) => { res.setHeader('Cache-Control', 'no-cache'); res
 app.get('/build', (_q, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ build: BUILD }); });
 // what a phone installs before it can play (the projector-only music, announcer and Noctis story lines stay out)
 const PHONE_FILES = [/^\/(a_chibi|a_ual)\.js$/, /^\/assets\//, /^\/chibi\//, /^\/(lib|shared)\//, /^\/vendor\/(three\/|fonts\/|fonts\.css$)/,
-  /^\/sfx\/vl\//, /^\/sfx\/ult\//, /^\/sfx\/fx\/(cast_|step_|impact|headshot|hurt|die|kill|blink|jump|land|respawn|tick)/, /^\/sfx\/noctis\/(double|triple|ultra|rampage|spree|godlike|stolen|ours|firstblood)\.mp3$/,
+  /^\/sfx\/vl\//, /^\/sfx\/ult\//, /^\/sfx\/fx\/(cast_|step_|impact|headshot|hurt|die|kill|blink|jump|land|respawn|tick|hit_|ui_|ready|heart|soul_|arrive_|ult_)/, /^\/sfx\/noctis\/(double|triple|ultra|rampage|spree|godlike|stolen|ours|firstblood)\.mp3$/,
   /^\/img\/medals\//, /^\/(manifest\.webmanifest|icon-192\.png|icon-512\.png)$/];
 const INSTALL = (() => { const files = Object.keys(MANIFEST).filter(p => PHONE_FILES.some(re => re.test(p))).sort().map(p => [p, MANIFEST[p], SIZE[p]]);
   return JSON.stringify({ build: BUILD, total: files.reduce((a, f) => a + f[2], 0), files }); })();
@@ -186,7 +186,7 @@ function resetObjectives(r) {
     for (const T of ['A', 'B']) { const h = M.FLAGS[T]; r.flags[T] = { hx: h[0], hz: h[1], hy: M.groundAt(h[0], h[1], 0.2), x: h[0], z: h[1], y: M.groundAt(h[0], h[1], 0.2), st: 0, c: 0, ret: 0 }; }
   }
 }
-function startMatch(r) {
+function startMatch(r) { r.sent = null;
   MAP(r).buildNav(); // bots' routes (built once per map)
   if (!MODES[r.mode]) r.mode = 'tdm';
   r.phase = 'countdown'; r.startsAt = now() + RULES.introSec; r.proj = []; r.intel = { A: null, B: null }; r.rec = { f: [], s: [], k: [] }; r.score = { A: 0, B: 0 }; r.feed = []; r.result = null; r.round = 1; r.roundEndAt = 0; r.firstBlood = false;
@@ -655,7 +655,11 @@ function roomTick(r, t) {
   else if (t >= r.endsAt) return endMatch(r);
   if (++r.tickN % SNAP_EVERY === 0) {
     const ps = [...r.players.values()].map(p => [p.n, r2(p.x), r2(p.z), r2(p.ry), Math.round(p.hp), (p.alive ? 1 : 0) | (p.moving ? 2 : 0) | (p.castT > 0 ? 4 : 0) | (p.protT > 0 ? 8 : 0) | (p.air ? 16 : 0) | (p.crouch ? 32 : 0), r2(p.y), p.k]);
-    toRoom(r, 's', { l: Math.max(0, Math.round(r.endsAt - t)), p: ps, m: objState(r, t) });
+    // only what changed since the last snapshot (wizards standing still or eliminated cost nothing); everything once per second
+    const full = r.tickN % (SNAP_EVERY * 15) === 0 || !r.sent, m = objState(r, t), mj = JSON.stringify(m), out = { l: Math.max(0, Math.round(r.endsAt - t)), p: ps }; if (full) r.sent = { p: new Map(), m: '' };
+    out.p = ps.filter(a => { const k = a.join(); if (r.sent.p.get(a[0]) === k) return false; r.sent.p.set(a[0], k); return true; });
+    if (r.sent.m !== mj) { out.m = m; r.sent.m = mj; }
+    toRoom(r, 's', out);
     if (r.rec) { r.rec.f.push({ t, p: ps.map(a => a.slice(0, 7)) }); if (r.rec.f.length > 5400) r.rec.f.splice(0, 600); }
   }
 }
