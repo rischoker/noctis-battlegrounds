@@ -168,6 +168,8 @@ body.wiz .hairrow{visibility:hidden}
 #rotate b{font-family:var(--head);font-size:40px}
 @media (orientation:portrait){body.playing #rotate{display:flex}}
 @media (orientation:landscape){#lobby{align-items:flex-end;justify-content:center;padding-right:max(6vw,env(safe-area-inset-right));background:linear-gradient(90deg,transparent 38%,rgba(15,25,35,.92) 62%)}#lobby>*{text-align:right}#teamtag{position:static}#lobbyMsg,#install{text-align:right}}
+/* short phones on their side: CUSTOMIZE / DONE sit beside READY so they never overlap */
+@media (orientation:landscape) and (max-height:460px){#lobby #readyBtn{width:172px;min-width:0;padding-left:8px;padding-right:8px;text-align:center}#lobby #custBtn,#lobby #custDone{position:fixed;right:calc(max(4vw,env(safe-area-inset-right) + 12px) + 184px);bottom:calc(12px + env(safe-area-inset-bottom));margin:0;min-width:0;z-index:8}#lobbyMsg{display:none}#lobby{padding-bottom:calc(66px + env(safe-area-inset-bottom))!important}#lobby.cust #teamtag,#lobby.cust #myname{display:none}}
 /*vol*/
 /* volume button + panel */
 #volBtn{position:fixed;z-index:31;width:46px;height:46px;border-radius:50%;background:#0f1923d9;border:1px solid #ffffff2e;color:#ece8e1;font-size:22px;cursor:pointer;display:grid;place-items:center}
